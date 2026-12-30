@@ -45,10 +45,10 @@ struct TodayView: View {
             if entry.done {
                 Text("できました。庭に芽がふえたよ 🌱").font(.headline).frame(height: 50)
             } else {
-                Button("できた！") { withAnimation { store.complete() } }
+                Button { withAnimation { store.complete() } } label: { Text("できた！").foregroundStyle(.white) }
             }
         } else {
-            Button("今日の一枚を引く", action: flip)
+            Button(action: flip) { Text("今日の一枚を引く").foregroundStyle(.white) }
         }
     }
 
