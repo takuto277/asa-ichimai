@@ -162,14 +162,18 @@ struct Goal: Identifiable, Codable {
         return (done, max(Int(planned.rounded()), 1))
     }
 
-    /// 今日「やった？」と聞くか。曜日を決めた目標はその曜日だけ。ほかは、今週・今月の分が終わっていれば聞かない。月の目標は日曜と月末だけ。
-    func asks(on day: Date) -> Bool {
+    /// 自分から報告できる日。月の目標も、その月の回数に達するまではどの日でも報告できる。
+    func canRecord(on day: Date) -> Bool {
         guard day >= start, day < end, logs[dayKey(day)] == nil else { return false }
         if let days = pace.days { return days.contains(cal.component(.weekday, from: day)) }
-        let unit: Calendar.Component = pace.period == .week ? .weekOfYear : .month
-        let interval = cal.dateInterval(of: unit, for: day)!
-        guard doneCount(from: interval.start, before: interval.end) < pace.times else { return false }
+        return periodDone(on: day) < pace.times
+    }
+
+    /// 通知で聞く日。月の目標は日曜と月末だけ、報告できる日とは分ける。
+    func asks(on day: Date) -> Bool {
+        guard canRecord(on: day) else { return false }
         if pace.period == .week { return true }
+        let interval = cal.dateInterval(of: .month, for: day)!
         return cal.component(.weekday, from: day) == 1 || daysBetween(day, interval.end) == 1
     }
 
