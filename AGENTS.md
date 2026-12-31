@@ -73,6 +73,7 @@
 |---|---|
 | `Goal.swift` | 目標の形と、回数・達成率・状態の計算。判定の決まりはここ |
 | `Shared.swift` | App Group への保存と、ウィジェットの「できた」 |
+| `GoalStorage.swift` | 目標と設定のJSONを排他・原子的に保存、旧版移行、古い回答の検証と通知の再調整 |
 | `Reminder.swift` | 「やった？」の通知の予約 |
 | `Theme.swift` | 季節の切り替え |
 | `Buddy.swift` | キャラの種類と育つ段階 |
@@ -82,7 +83,7 @@
 
 ## 確かめ方
 
-自動テストはまだ無い。変えたら、ビルドと画面で確かめる。Xcode 27.1 を使う。
+報告・通知の計算と目標の共有保存は `bash Tests/run.sh` で自動テストする。PRでは配布しない GitHub ホストのテストCIも実行する。変えたら、ビルドと画面で確かめる。Xcode 27.1 を使う。
 
 ```bash
 xcodebuild -project AsaIchimai.xcodeproj -scheme AsaIchimai -destination "generic/platform=iOS Simulator" -derivedDataPath build build

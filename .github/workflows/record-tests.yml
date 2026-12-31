@@ -1,0 +1,18 @@
+name: 記録の回帰テスト
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swiftのバージョン
+        run: swiftc --version
+      - name: 報告・共有保存のテスト（配布なし）
+        run: bash Tests/run.sh

@@ -35,6 +35,13 @@ private struct RootView: View {
         }
         .accessibilityHidden(store.guiding)
         .overlay { if store.guiding { GuideView().transition(.opacity) } }
+        .alert("記録や設定を読み書きできませんでした", isPresented: Binding(
+            get: { store.storageWarning }, set: { store.storageWarning = $0 })) {
+            Button("もう一度試す") { store.retryStorage() }
+            Button("閉じる", role: .cancel) {}
+        } message: {
+            Text("元のデータは上書きしていません。もう一度試してください。")
+        }
         #if DEBUG
         .overlay(alignment: .bottom) { SamplePanel() }
         #endif

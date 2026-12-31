@@ -176,10 +176,12 @@ struct TodayView: View {
 
     private func answer(_ goal: Goal, _ day: Date, _ done: Bool, _ from: CGPoint?) {
         if done, before == nil { before = face }
-        withAnimation(.spring(duration: 0.45, bounce: 0.25)) {
-            if !cal.isDateInToday(day) { late[goal.id, default: []].insert(day) }
-            store.answer(goal.id, done: done, key: dayKey(day))
+        let saved = withAnimation(.spring(duration: 0.45, bounce: 0.25)) {
+            let saved = store.answer(goal.id, done: done, key: dayKey(day))
+            if saved, !cal.isDateInToday(day) { late[goal.id, default: []].insert(day) }
+            return saved
         }
+        guard saved else { before = nil; return }
         guard done else { return }
         doneTick += 1
         guard !reduceMotion, let from else { return land() }
