@@ -163,14 +163,16 @@ struct Petals: View {
                                    Color(red: 1, green: 0.7, blue: 0.75)]
     var start: Date
     var count = 90
+    /// 散りはじめるキャラの場所。顔にかからないよう、外側から散らす。無ければ画面のまん中から、輪と一緒に散る。
+    var from: CGPoint?
 
     var body: some View {
         TimelineView(.animation) { timeline in
             Canvas { context, size in
                 let t = timeline.date.timeIntervalSince(start)
                 guard t >= 0, t < 2.6 else { return }
-                let origin = CGPoint(x: size.width / 2, y: size.height * 0.48)
-                for ring in 0..<3 {
+                let origin = from ?? CGPoint(x: size.width / 2, y: size.height * 0.48)
+                for ring in 0..<(from == nil ? 3 : 0) {
                     let u = (t - Double(ring) * 0.13) / 0.9
                     guard u > 0, u < 1 else { continue }
                     let r = 40 + 260 * (1 - pow(1 - u, 3))
@@ -179,7 +181,7 @@ struct Petals: View {
                 }
                 for i in 0..<count {
                     let angle = noise(i) * 2 * .pi, speed = 160 + noise(i + 200) * 420
-                    let travel = speed * (1 - exp(-2.4 * t)) / 2.4
+                    let travel = speed * (1 - exp(-2.4 * t)) / 2.4 + (from == nil ? 0 : 46)
                     let x = origin.x + cos(angle) * travel + sin(t * 3 + Double(i)) * 10
                     let y = origin.y + sin(angle) * travel + 95 * t * t
                     let w = 7 + noise(i + 400) * 9

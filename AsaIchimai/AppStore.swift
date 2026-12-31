@@ -98,8 +98,10 @@ final class AppStore {
     /// キャラの育ち具合。目標が無ければ nil。
     var buddyRate: Double? {
         #if DEBUG
-        // 画面確認用: `-rate 0.6`
-        if demo, let rate = UserDefaults.standard.string(forKey: "rate").flatMap(Double.init) { return rate }
+        // 画面確認用: `-rate 0.6`。きょう「できた」を押すたびに1%上がる
+        if demo, let rate = UserDefaults.standard.string(forKey: "rate").flatMap(Double.init) {
+            return min(rate + 0.01 * Double(goals.filter { $0.logs[dayKey(.now)]?.done == true }.count), 1)
+        }
         #endif
         return goals.rate()
     }

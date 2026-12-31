@@ -4,8 +4,13 @@ import SwiftUI
 struct TodayView: View {
     @Environment(AppStore.self) private var store
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var burst = Date.distantPast
     @State private var doneTick = 0
+    @State private var flights: [Flight] = []
+    @State private var buddyPlace = Place()
+    /// 光が届くまで見せておく、答える前のキャラの姿。
+    @State private var before: (rate: Double?, happy: Bool)?
     @State private var missed: (id: Goal.ID, key: String)?
     /// いま答えた「答え忘れ」。取り消せるように、画面を離れるまで残す。
     @State private var late: [Goal.ID: Set<Date>] = [:]
@@ -31,7 +36,7 @@ struct TodayView: View {
                     let late = lateDays
                     if !late.isEmpty { dayTitle("きょう", .now) }
                     ForEach(store.active) { goal in
-                        TodayRow(goal: goal, undo: { undo(goal, .now) }) { answer(goal, .now, $0) }
+                        TodayRow(goal: goal, undo: { undo(goal, .now) }) { answer(goal, .now, $0, $1) }
                         if let missed, missed.id == goal.id, missed.key == dayKey(.now) { reasonPicker(missed.id, missed.key) }
                     }
                     ForEach(late, id: \.self) { lateSection($0) }
@@ -45,8 +50,18 @@ struct TodayView: View {
         .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize)
         .background { Scenery(flowers: store.flowers, paused: store.covered) }
         .foregroundStyle(.white)
-        .overlay { if burst != .distantPast { Petals(start: burst).ignoresSafeArea() } }
+        .overlay {
+            if burst != .distantPast {
+                GeometryReader { geo in
+                    let corner = geo.frame(in: .global).origin
+                    Petals(start: burst, count: 50, from: buddyPlace.point.map { CGPoint(x: $0.x - corner.x, y: $0.y - corner.y) })
+                }
+                .ignoresSafeArea()
+            }
+        }
+        .overlay { if !flights.isEmpty { Flights(flights: flights, target: buddyPlace) { _ in land() } ended: { id in flights.removeAll { $0.id == id } } } }
         .sensoryFeedback(.success, trigger: doneTick)
+        .sensoryFeedback(.impact(weight: .medium), trigger: burst)
         .onChange(of: phase) { _, new in if new == .background { late = [:] } }
         .sheet(isPresented: $planning) { PlanView() }
         .sheet(isPresented: $showingCard) { MorningCardView() }
@@ -63,7 +78,9 @@ struct TodayView: View {
                 Text(headline).font(.system(.title, design: .rounded, weight: .bold))
             }
             Spacer()
-            Button { showingCard = true } label: { BuddyView(rate: store.buddyRate, happy: store.toAsk.isEmpty && !store.active.isEmpty, size: 96) }
+            let face = before ?? face
+            Button { showingCard = true } label: { BuddyView(rate: face.rate, happy: face.happy, size: 96, lit: burst) }
+                .tracked(buddyPlace)
                 .buttonStyle(.plain)
                 .accessibilityLabel("朝の一枚を引く")
                 .overlay(alignment: .bottomLeading) {
@@ -74,6 +91,8 @@ struct TodayView: View {
         }
         .padding(.bottom, 10)
     }
+
+    private var face: (rate: Double?, happy: Bool) { (store.buddyRate, store.toAsk.isEmpty && !store.active.isEmpty) }
 
     private var headline: String {
         if store.active.isEmpty { return store.goals.isEmpty ? "はじめまして" : "つぎは、なにをする？" }
@@ -176,7 +195,7 @@ struct TodayView: View {
                         Text(goal.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                         Spacer(minLength: 0)
                         AnswerButtons(title: "\(name)、\(goal.title)", log: goal.logs[dayKey(day)], asking: true, size: 44,
-                                      undo: { undo(goal, day) }) { answer(goal, day, $0) }
+                                      undo: { undo(goal, day) }) { answer(goal, day, $0, $1) }
                     }
                     .padding(.vertical, 4)
                 }
@@ -187,14 +206,21 @@ struct TodayView: View {
         .transition(.opacity)
     }
 
-    private func answer(_ goal: Goal, _ day: Date, _ done: Bool) {
+    private func answer(_ goal: Goal, _ day: Date, _ done: Bool, _ from: CGPoint?) {
+        if done, before == nil { before = face }
         withAnimation(.spring(duration: 0.45, bounce: 0.25)) {
             if !cal.isDateInToday(day) { late[goal.id, default: []].insert(day) }
             store.answer(goal.id, done: done, key: dayKey(day))
             missed = done ? nil : (goal.id, dayKey(day))
         }
-        if done { burst = .now; doneTick += 1 }
+        guard done else { return }
+        doneTick += 1
+        guard !reduceMotion, let from else { return land() }
+        flights.append(Flight(from: from))
     }
+
+    /// 光がキャラに入った。ここで姿を変え、花びらを散らす。
+    private func land() { burst = .now; before = nil }
 
     private func undo(_ goal: Goal, _ day: Date) {
         withAnimation(.spring(duration: 0.4)) {
@@ -209,7 +235,7 @@ struct TodayView: View {
 private struct TodayRow: View {
     let goal: Goal
     let undo: () -> Void
-    let answer: (Bool) -> Void
+    let answer: (Bool, CGPoint?) -> Void
 
     private var log: Goal.Log? { goal.logs[dayKey(.now)] }
     private var asking: Bool { goal.asks(on: .now) }
@@ -245,7 +271,9 @@ private struct AnswerButtons: View {
     let asking: Bool
     var size = 48.0
     let undo: () -> Void
-    let answer: (Bool) -> Void
+    /// 2つめは、押したボタンの場所。光がそこから飛ぶ。
+    let answer: (Bool, CGPoint?) -> Void
+    @State private var place = Place()
 
     var body: some View {
         Group {
@@ -260,8 +288,8 @@ private struct AnswerButtons: View {
                 .transition(.scale.combined(with: .opacity))
             } else if asking {
                 HStack(spacing: 8) {
-                    circle("xmark", "できなかった", .black.opacity(0.25)) { answer(false) }
-                    circle("checkmark", "できた", Color(red: 0.86, green: 0.13, blue: 0.2)) { answer(true) }
+                    circle("xmark", "できなかった", .black.opacity(0.25)) { answer(false, nil) }
+                    circle("checkmark", "できた", Color(red: 0.86, green: 0.13, blue: 0.2)) { answer(true, place.point) }.tracked(place)
                 }
             }
         }
