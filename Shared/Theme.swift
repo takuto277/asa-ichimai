@@ -53,15 +53,4 @@ enum Theme: String, Codable, CaseIterable {
         case .autumn: "autumn"
         }
     }
-
-    /// できた回数だけ増えるもの。
-    var bloom: String {
-        switch self {
-        case .christmas, .winter: "雪の結晶"
-        case .sakura: "桜"
-        case .summer: "朝顔"
-        case .autumn: "もみじ"
-        default: "梅の花"
-        }
-    }
 }

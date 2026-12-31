@@ -27,7 +27,7 @@ enum Shared {
     /// 前の版はアプリだけの場所に保存していた。1度だけ写し、元のデータは消さずに残す。
     static func migrate() {
         guard !defaults.bool(forKey: "migrated") else { return }
-        for key in ["goals.v2", "goals.v1", "settings.v1", "entries.v1"] where defaults.object(forKey: key) == nil {
+        for key in ["goals.v2", "goals.v1", "settings.v1"] where defaults.object(forKey: key) == nil {
             if let data = UserDefaults.standard.data(forKey: key) { defaults.set(data, forKey: key) }
         }
         defaults.set(true, forKey: "migrated")

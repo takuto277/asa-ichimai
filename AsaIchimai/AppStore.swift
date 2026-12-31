@@ -1,11 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-struct CardEntry: Codable {
-    var cardID: Int
-    var done: Bool
-}
-
 struct Settings: Codable {
     var notify = false
     var hour = 21
@@ -27,7 +22,6 @@ final class AppStore {
     static let shared = AppStore()
 
     private(set) var goals: [Goal] = []
-    private(set) var cards: [String: CardEntry] = [:]
     var settings = Settings() { didSet { save("settings.v1", settings) } }
     /// 見本を見せているあいだは true。何も保存せず、通知の予約も変えない。
     private var demo: Bool
@@ -102,7 +96,6 @@ final class AppStore {
 
     private func load() {
         photo = PhotoLight.load()
-        cards = Shared.load("entries.v1") ?? [:]
         // 読めなかったときに、はじめの設定で上書きしない
         if let saved: Settings = Shared.load("settings.v1") { settings = saved } else if demo { settings = Settings() }
         if let saved: [Goal] = Shared.load("goals.v2") {
@@ -298,28 +291,10 @@ final class AppStore {
         if !demo { PhotoLight.remove() }
     }
 
-    // MARK: 朝の一枚
-
-    var todayCard: CardEntry? { cards[dayKey(.now)] }
-
-    func drawCard() {
-        guard todayCard == nil else { return }
-        cards[dayKey(.now)] = CardEntry(cardID: Card.all.randomElement()!.id, done: false)
-        save("entries.v1", cards)
-    }
-
-    func completeCard() {
-        cards[dayKey(.now)]?.done = true
-        save("entries.v1", cards)
-    }
-
     /// 景色に咲く花の数。休んでも減らない。
     var flowers: Int {
-        goals.map(\.doneCount).reduce(0, +) + cards.values.filter(\.done).count
+        goals.map(\.doneCount).reduce(0, +)
     }
-
-    /// 「梅の花」「桜」など、いまの景色で増えるものの名前。
-    var bloom: String { (settings.theme ?? .auto).current.theme.bloom }
 
     // MARK: 保存
 

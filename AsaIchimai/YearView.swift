@@ -50,7 +50,7 @@ struct YearView: View {
                     }
                     .buttonStyle(.glass(.regular.tint(.black.opacity(0.25)))).controlSize(.large).font(.headline)
                 }
-                ForEach(store.needsReview) { goal in reviewBanner(goal) }
+                if !store.needsReview.isEmpty { advice }
                 ForEach(store.active) { goal in
                     Button { selected = goal.id } label: { GoalRow(goal: goal) }.buttonStyle(.plain)
                 }
@@ -187,21 +187,26 @@ struct YearView: View {
 
     private struct Selected: Identifiable { var id: Goal.ID }
 
-    private func reviewBanner(_ goal: Goal) -> some View {
-        Button { selected = goal.id } label: {
-            HStack(spacing: 14) {
-                BuddyView(growth: store.growth, happy: goal.health() == .great, size: 56)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(goal.health() == .great ? "「\(goal.title)」、絶好調です" : "「\(goal.title)」、形を変えてみない？").font(.headline)
-                    Text(goal.health() == .great ? "ペースを上げる案があります" : "続けやすくする案を用意しました").font(.footnote).opacity(0.85)
+    /// 見直しの案内。いくつあっても、1つの枠に小さくまとめる。
+    private var advice: some View {
+        VStack(spacing: 0) {
+            ForEach(store.needsReview) { goal in
+                let great = goal.health() == .great
+                Button { selected = goal.id } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: great ? "arrow.up.circle.fill" : "arrow.triangle.2.circlepath.circle.fill")
+                            .font(.title3).foregroundStyle(goal.health().color)
+                        Text(goal.title).fontWeight(.semibold).lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text(great ? "ペースを上げる" : "続けやすくする").font(.footnote).opacity(0.85).lineLimit(1).layoutPriority(1)
+                        Image(systemName: "chevron.right").font(.caption2.bold()).opacity(0.7)
+                    }
+                    .font(.subheadline).frame(minHeight: 44).contentShape(.rect)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.bold())
+                .buttonStyle(.plain)
             }
-            .padding(14)
-            .glassEffect(.regular.tint(Color(red: 0.78, green: 0.1, blue: 0.22).opacity(0.7)).interactive(), in: .rect(cornerRadius: 24))
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 16).padding(.vertical, 4).glass()
     }
 }
 

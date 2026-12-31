@@ -108,11 +108,11 @@ struct GuideView: View {
                 Spacer(minLength: 0)
                 Button(action: tryOnce) {
                     Image(systemName: "checkmark").font(.title3.bold()).frame(width: 52, height: 52)
-                        .background(Color(red: 0.86, green: 0.13, blue: 0.2).opacity(tries < Growth.steps.count ? 1 : 0.4), in: .circle)
-                        .overlay { Circle().strokeBorder(.white.opacity(0.5)) }
+                        .background(tries < Growth.steps.count ? .white.opacity(0.16) : Color(red: 0.86, green: 0.13, blue: 0.2), in: .circle)
+                        .overlay { Circle().strokeBorder(.white.opacity(tries < Growth.steps.count ? 0.95 : 0), lineWidth: 2) }
                 }
                 .buttonStyle(.plain).disabled(tries >= Growth.steps.count).tracked(buttonPlace)
-                .accessibilityLabel("ためしに、できたを押す")
+                .accessibilityLabel("ためしに、できたを押す").accessibilityRemoveTraits(.isSelected)
             }
             .multilineTextAlignment(.leading)
             .padding(.horizontal, 18).padding(.vertical, 14).glass()

@@ -14,7 +14,6 @@ struct TodayView: View {
     /// いま答えた「答え忘れ」。取り消せるように、画面を離れるまで残す。
     @State private var late: [Goal.ID: Set<Date>] = [:]
     @State private var planning = false
-    @State private var showingCard = false
     @State private var reviewing: Date?
 
     var body: some View {
@@ -63,7 +62,6 @@ struct TodayView: View {
         .onChange(of: store.growth.empty) { old, new in if old, !new { awaken() } }
         .onChange(of: phase) { _, new in if new == .background { late = [:] } }
         .sheet(isPresented: $planning) { PlanView() }
-        .sheet(isPresented: $showingCard) { MorningCardView() }
         .sheet(isPresented: Binding(get: { reviewing != nil }, set: { if !$0 { reviewing = nil } })) {
             if let reviewing { MonthView(month: reviewing) }
         }
@@ -78,15 +76,7 @@ struct TodayView: View {
             }
             Spacer()
             let face = before ?? face
-            Button { showingCard = true } label: { BuddyView(growth: face.growth, happy: face.happy, size: 96, lit: burst) }
-                .tracked(buddyPlace)
-                .buttonStyle(.plain)
-                .accessibilityLabel("朝の一枚を引く")
-                .overlay(alignment: .bottomLeading) {
-                    if store.todayCard == nil {
-                        Image(systemName: "sun.max.fill").font(.caption).padding(7).glassEffect(in: .circle).allowsHitTesting(false).accessibilityHidden(true)
-                    }
-                }
+            BuddyView(growth: face.growth, happy: face.happy, size: 96, lit: burst).tracked(buddyPlace)
         }
         .padding(.bottom, 10)
     }
@@ -264,85 +254,32 @@ private struct AnswerButtons: View {
             if let log {
                 Button(action: undo) {
                     Image(systemName: log.done ? "checkmark.circle.fill" : "minus.circle.fill")
-                        .font(.system(size: size * 0.75)).symbolRenderingMode(.palette)
-                        .foregroundStyle(log.done ? Color(red: 0.75, green: 0.12, blue: 0.2) : .white, .white.opacity(log.done ? 1 : 0.3))
+                        .font(.system(size: size * 0.92)).symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, log.done ? Color(red: 0.86, green: 0.13, blue: 0.2) : .white.opacity(0.3))
                         .frame(width: size, height: size).contentShape(.rect)
                 }
                 .accessibilityLabel("\(title)、\(log.done ? "できた" : "できなかった")。取り消す")
                 .transition(.scale.combined(with: .opacity))
             } else if asking {
                 HStack(spacing: 8) {
-                    circle("xmark", "できなかった", .black.opacity(0.25)) { answer(false, nil) }
-                    circle("checkmark", "できた", Color(red: 0.86, green: 0.13, blue: 0.2)) { answer(true, place.point) }.tracked(place)
+                    circle("xmark", "できなかった", strong: false) { answer(false, nil) }
+                    circle("checkmark", "できた", strong: true) { answer(true, place.point) }.tracked(place)
                 }
             }
         }
         .buttonStyle(.plain)
     }
 
-    private func circle(_ icon: String, _ label: String, _ color: Color, _ action: @escaping () -> Void) -> some View {
+    /// 押す前は枠だけ。塗りつぶしは、答えたあとの印にだけ使う。
+    private func circle(_ icon: String, _ label: String, strong: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: size * 0.36, weight: .bold)).frame(width: size, height: size)
-                .background(color, in: .circle).overlay { Circle().strokeBorder(.white.opacity(0.35)) }.contentShape(.circle)
+                .foregroundStyle(.white.opacity(strong ? 1 : 0.65))
+                .background(.white.opacity(strong ? 0.16 : 0), in: .circle)
+                .overlay { Circle().strokeBorder(.white.opacity(strong ? 0.95 : 0.35), lineWidth: strong ? 2 : 1) }.contentShape(.circle)
         }
         .accessibilityLabel("\(title)、\(label)")
-    }
-}
-
-struct MorningCardView: View {
-    @Environment(AppStore.self) private var store
-    @State private var angle = 0.0
-    @State private var burst = Date.distantPast
-
-    var body: some View {
-        ZStack {
-            Scenery(flowers: store.flowers)
-            VStack(spacing: 28) {
-                Text("朝の一枚").font(.system(.title, design: .rounded, weight: .bold))
-                face.frame(width: 270, height: 350)
-                    .rotation3DEffect(.degrees(angle), axis: (x: 0.1, y: 1, z: 0), perspective: 0.5)
-                if let entry = store.todayCard {
-                    if entry.done {
-                        Text("\(store.bloom)がひとつふえました").font(.headline).frame(height: 54)
-                    } else {
-                        Button { withAnimation { store.completeCard() }; burst = .now } label: { Text("できた！").padding(.horizontal, 20) }.mainButton()
-                    }
-                } else {
-                    Button(action: flip) { Text("めくる").padding(.horizontal, 20) }.mainButton()
-                }
-            }
-            if burst != .distantPast { Petals(start: burst) }
-        }
-        .foregroundStyle(.white)
-        .presentationDragIndicator(.visible)
-        .onAppear { store.covered = true }
-        .onDisappear { store.covered = false }
-    }
-
-    @ViewBuilder private var face: some View {
-        if let entry = store.todayCard {
-            let card = Card.all[entry.cardID % Card.all.count]
-            VStack(spacing: 18) {
-                Text(card.emoji).font(.system(size: 80))
-                Text(card.title).font(.system(.title2, design: .rounded, weight: .bold))
-                Text(card.hint).font(.callout)
-            }
-            .multilineTextAlignment(.center).padding(24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity).glass(30)
-        } else {
-            RoundedRectangle(cornerRadius: 30)
-                .fill(LinearGradient(colors: [Color(red: 1, green: 0.66, blue: 0.42), Color(red: 0.93, green: 0.42, blue: 0.52)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay { BuddyView(growth: store.growth, size: 150) }
-                .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.5), lineWidth: 1.5).padding(10) }
-        }
-    }
-
-    private func flip() {
-        withAnimation(.easeIn(duration: 0.3)) { angle = 90 } completion: {
-            store.drawCard()
-            angle = -90
-            withAnimation(.spring(duration: 0.7, bounce: 0.4)) { angle = 0 }
-        }
+        // チェックの絵は、自動で「選択中」と読まれてしまう
+        .accessibilityRemoveTraits(.isSelected)
     }
 }
