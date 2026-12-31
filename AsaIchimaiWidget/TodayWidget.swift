@@ -40,7 +40,7 @@ struct Provider: TimelineProvider {
         }
         #endif
         let basics: Shared.Basics? = Shared.load("settings.v1")
-        return Entry(date: date, goals: Shared.load("goals.v2") ?? [], theme: basics?.theme ?? .auto, buddy: basics?.buddy ?? .daruma)
+        return Entry(date: date, goals: (try? Shared.readGoals()) ?? [], theme: basics?.theme ?? .auto, buddy: basics?.buddy ?? .daruma)
     }
 
     private var sample: Entry {
@@ -114,7 +114,7 @@ struct TodayWidgetView: View {
 
     private func row(_ goal: Goal) -> some View {
         let key = dayKey(entry.date), log = goal.logs[key], small = family == .systemSmall
-        return Button(intent: AnswerIntent(goal: goal.id, day: key)) {
+        return Button(intent: AnswerIntent(goal: goal.id, day: key, shown: goal.logState(key))) {
             HStack(spacing: small ? 6 : 10) {
                 GoalIcon(emoji: goal.emoji, size: small ? 16 : 19)
                 Text(goal.title).font(small ? .footnote : .subheadline).fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.8)

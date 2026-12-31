@@ -22,7 +22,17 @@ final class AppStore {
     static let shared = AppStore()
 
     private(set) var goals: [Goal] = []
-    var settings = Settings() { didSet { save("settings.v1", settings) } }
+    var settings = Settings() {
+        didSet {
+            guard !demo else { return }
+            if settingsReadIssue { storageWarning = true }
+            else if settingsLoaded { save("settings.v1", settings) }
+        }
+    }
+    private var settingsLoaded = false
+    private var settingsReadIssue = false
+    private var goalReadIssue = false
+    var storageWarning = false
     /// 見本を見せているあいだは true。何も保存せず、通知の予約も変えない。
     private var demo: Bool
     #if DEBUG
@@ -91,29 +101,71 @@ final class AppStore {
         }
         Shared.migrate()
         load()
-        guiding = goals.isEmpty && settings.guided != true
+        guiding = !goalReadIssue && goals.isEmpty && settings.guided != true
     }
 
     private func load() {
         photo = PhotoLight.load()
-        // 読めなかったときに、はじめの設定で上書きしない
-        if let saved: Settings = Shared.load("settings.v1") { settings = saved } else if demo { settings = Settings() }
-        if let saved: [Goal] = Shared.load("goals.v2") {
-            goals = saved
-        } else {
-            goals = Self.migrated(Shared.load("goals.v1") ?? [])
-            if !goals.isEmpty { save("goals.v2", goals) }
+        // 読み込みに失敗したとき、初期値で元の設定を上書きしない。
+        settingsLoaded = false
+        settingsReadIssue = false
+        do {
+            if let saved: Settings = try Shared.read("settings.v1") { settings = saved }
+            else { settings = Settings() }
+            settingsLoaded = true
+        } catch {
+            settingsReadIssue = true
+            storageWarning = true
+        }
+        do {
+            if let saved = try Shared.readGoals() {
+                goals = saved
+            } else {
+                // v2 が存在しないときだけ旧版を移行。読み込み失敗ではここに来ない。
+                let migrated = Self.migrated(try Shared.read("goals.v1") ?? [])
+                if migrated.isEmpty {
+                    goals = []
+                } else {
+                    goals = try Shared.updateGoals { current in
+                        guard current.isEmpty else { return false }
+                        current = migrated
+                        return true
+                    }
+                }
+            }
+            goalReadIssue = false
+        } catch {
+            goalReadIssue = true
+            storageWarning = true
         }
     }
 
-    /// ウィジェットで答えた分を読み込む。書きかえる前にも呼び、互いの記録を消さない。
+    /// ウィジェットで答えた分を読み込む。書き換えの直前にも排他下で再度読む。
     func reload() {
-        guard !demo, let saved: [Goal] = Shared.load("goals.v2") else { return }
-        goals = saved
+        guard !demo else { return }
+        do {
+            if let saved = try Shared.readGoals() { goals = saved }
+            else {
+                // v2 が無い場合も、旧版の読み取りに失敗したまま新規保存しない。
+                let old: [OldGoal]? = try Shared.read("goals.v1")
+                if old?.isEmpty == false || !goals.isEmpty { throw GoalStorage.Failure.invalidGoals }
+            }
+            goalReadIssue = false
+        } catch {
+            goalReadIssue = true
+            storageWarning = true
+        }
+    }
+
+    func retryStorage() {
+        guard !demo else { return }
+        storageWarning = false
+        load()
+        reschedule()
     }
 
     func reschedule() {
-        guard !demo else { return }
+        guard !demo, !goalReadIssue, !settingsReadIssue else { return }
         Reminder.reschedule(goals, .init(notify: settings.notify, hour: settings.hour, minute: settings.minute))
     }
 
@@ -150,20 +202,47 @@ final class AppStore {
         return growth
     }
 
-    func add(_ new: [Goal]) { reload(); goals += new; goalsChanged() }
+    @discardableResult
+    func add(_ new: [Goal]) -> Bool {
+        editGoals { goals in
+            let ids = Set(goals.map(\.id))
+            let fresh = new.filter { !ids.contains($0.id) }
+            guard !fresh.isEmpty else { return false }
+            goals += fresh
+            return true
+        }
+    }
 
-    func answer(_ id: Goal.ID, done: Bool, key: String = dayKey(.now)) {
-        update(id) { $0.logs[key] = Goal.Log(done: done) }
+    @discardableResult
+    func answer(_ id: Goal.ID, done: Bool, key: String = dayKey(.now)) -> Bool {
+        editGoals { goals in
+            guard let i = goals.firstIndex(where: { $0.id == id }), goals[i].canAnswer(key) else { return false }
+            goals[i].logs[key] = Goal.Log(done: done)
+            return true
+        }
     }
 
     /// 回答を取り消す。
-    func undo(_ id: Goal.ID, key: String = dayKey(.now)) { update(id) { $0.logs[key] = nil } }
+    func undo(_ id: Goal.ID, key: String = dayKey(.now)) {
+        editGoals { goals in
+            guard let i = goals.firstIndex(where: { $0.id == id }),
+                  goals[i].answerDay(key) != nil, goals[i].logs[key] != nil else { return false }
+            goals[i].logs[key] = nil
+            return true
+        }
+    }
 
     func startToday() {
-        reload()
         let today = cal.startOfDay(for: .now)
-        for i in goals.indices where goals[i].start > today { goals[i].segments[0].start = today }
-        goalsChanged()
+        editGoals { goals in
+            var changed = false
+            for i in goals.indices where goals[i].start > today && goals[i].endedOn == nil {
+                goals[i].segments[0].start = today
+                goals[i].year = Goal.year(startingOn: today)
+                changed = true
+            }
+            return changed
+        }
     }
 
     /// まだ一度も答えていない目標の、始める日を変える。
@@ -185,11 +264,16 @@ final class AppStore {
 
     /// 終わった目標を記録として残し、同じ内容で今日から新しく始める。
     func again(_ id: Goal.ID, span: Span?) {
-        guard let old = goals.first(where: { $0.id == id }), old.closed != true else { return }
         let today = cal.startOfDay(for: .now)
-        close(id)
-        add([Goal(year: Goal.year(startingOn: today), title: old.title, emoji: old.emoji,
-                  segments: [.init(start: today, pace: old.pace)], time: old.time, span: span)])
+        editGoals { goals in
+            guard let i = goals.firstIndex(where: { $0.id == id }),
+                  goals[i].finished(), goals[i].closed != true else { return false }
+            let old = goals[i]
+            goals[i].closed = true
+            goals.append(Goal(year: Goal.year(startingOn: today), title: old.title, emoji: old.emoji,
+                              segments: [.init(start: today, pace: old.pace)], time: old.time, span: span))
+            return true
+        }
     }
 
     /// 今日から新しいペースにする。同じペースを渡すと「このまま様子を見る」になる。
@@ -213,15 +297,36 @@ final class AppStore {
     func letGo(_ id: Goal.ID) { update(id) { $0.endedOn = .now } }
 
     private func update(_ id: Goal.ID, _ change: (inout Goal) -> Void) {
-        reload()
-        guard let i = goals.firstIndex(where: { $0.id == id }) else { return }
-        change(&goals[i])
-        goalsChanged()
+        editGoals { goals in
+            guard let i = goals.firstIndex(where: { $0.id == id }) else { return false }
+            change(&goals[i])
+            return true
+        }
     }
 
-    private func goalsChanged() {
-        save("goals.v2", goals)
-        reschedule()
+    /// 全ての書き込みを最新の共有データに対する1回の取引にする。
+    @discardableResult
+    private func editGoals(_ change: (inout [Goal]) -> Bool) -> Bool {
+        if demo { return change(&goals) }
+        reload()
+        guard !goalReadIssue else { return false }
+        do {
+            var changed = false
+            goals = try Shared.updateGoals { current in
+                changed = change(&current)
+                return changed
+            }
+            goalReadIssue = false
+            if changed {
+                WidgetCenter.shared.reloadAllTimelines()
+                reschedule()
+            }
+            return changed
+        } catch {
+            goalReadIssue = true
+            storageWarning = true
+            return false
+        }
     }
 
     /// その日の回答のうち、できた割合。回答がなければ nil。

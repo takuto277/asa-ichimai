@@ -192,8 +192,8 @@ struct PlanView: View {
         let goals = picked.map { Goal(year: year, title: $0.title, emoji: $0.emoji, segments: [.init(start: start, pace: $0.pace)], time: $0.time, span: $0.span) }
         Task {
             if notify { store.settings.notify = await Reminder.requestPermission() }
-            store.add(goals)
-            dismiss()
+            if store.add(goals) { dismiss() }
+            else { finishing = false }
         }
     }
 }
