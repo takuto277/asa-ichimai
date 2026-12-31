@@ -69,16 +69,38 @@ struct YearLight: View {
     }
 }
 
+/// 1か月の光。ふりかえりの画像に入れるので、動かない。
+struct MonthLight: View {
+    var style: LightStyle
+    var tint: LightColor
+    var month: Date
+    var score: (String) -> Double?
+
+    var body: some View {
+        let interval = cal.dateInterval(of: .month, for: month)!
+        let days = daysBetween(interval.start, interval.end)
+        let art = LightArt(
+            style: style,
+            scores: (0..<days).map { score(dayKey(cal.date(byAdding: .day, value: $0, to: interval.start)!)) },
+            colors: (0..<days).map { tint.color(Double($0) / Double(days)) },
+            today: interval.end <= .now ? days : daysBetween(interval.start, .now), month: true)
+        Canvas { context, size in art.draw(context, size, 60) }
+    }
+}
+
 private struct LightArt {
     let style: LightStyle
     let scores: [Double?]
     let colors: [Color]
     let today: Int
+    /// 1か月だけを大きく描く。
+    var month = false
     private var days: Int { scores.count }
 
     func draw(_ context: GraphicsContext, _ size: CGSize, _ t: Double) {
         let u = min(t / 2.2, 1)
         let shown = Int(Double(days) * (1 - pow(1 - u, 2)))
+        if month, style == .flower { return petals(context, size) }
         if style == .ridges { return ridges(context, size, t, shown) }
         if style == .tree { branches(context, size, t, u) }
         if style == .river { dust(context, size, t) }
@@ -96,21 +118,22 @@ private struct LightArt {
                 continue
             }
             let flash = pulse(i, t)
-            let r = 1.6 + 1.5 * s + 1.4 * flash
+            let r = (1.6 + 1.5 * s + 1.4 * flash) * (month ? 2 : 1)
             let g = r * (3.6 + 0.6 * sin(t * 1.8 + Double(i))) + 5 * flash
             let c = colors[i]
             dot(light, p, g, .radialGradient(Gradient(colors: [c.opacity(0.5 + 0.4 * flash), c.opacity(0.14), c.opacity(0)]), center: p, startRadius: 0, endRadius: g))
             dot(context, p, r, .color(c))
             dot(context, p, r * 0.45, .color(.white.opacity(0.9)))
-            if style == .river, i % 5 == 0 { sparkle(light, p, 7 + 3 * sin(t * 1.4 + Double(i)), c) }
+            if style == .river, month || i % 5 == 0 { sparkle(light, p, (month ? 14 : 7) + 3 * sin(t * 1.4 + Double(i)), c) }
         }
         light.fill(passed, with: .color(.white.opacity(0.4)))
         light.fill(coming, with: .color(.white.opacity(0.24)))
-        if points.indices.contains(today) { marker(context, points[today], t) }
+        if !month, points.indices.contains(today) { marker(context, points[today], t) }
     }
 
     /// 始まりから今日まで、光の筋が走っていく。
     private func pulse(_ i: Int, _ t: Double) -> Double {
+        if month { return 0 }
         let head = max(t - 2.6, 0) * 46
         let gap = head.truncatingRemainder(dividingBy: Double(max(today, 20)) + 120) - Double(i)
         return t > 2.6 && i <= today && gap > 0 && gap < 22 ? 1 - gap / 22 : 0
@@ -123,6 +146,9 @@ private struct LightArt {
         let k = min(Int(u * 12), 11), f = u * 12 - Double(k)
         let w = size.width, h = size.height, radius = min(w, h) / 2 - 10
         switch style {
+        case .rings where month:
+            let a = u * 2 * .pi - .pi / 2
+            return CGPoint(x: w / 2 + cos(a) * radius * 0.92, y: h / 2 + sin(a) * radius * 0.92)
         case .rings:
             let r = radius * (0.42 + 0.58 * u), a = u * 12 * .pi - .pi / 2 + t * 0.02
             return CGPoint(x: w / 2 + cos(a) * r, y: h / 2 + sin(a) * r)
@@ -134,8 +160,9 @@ private struct LightArt {
             let a = (Double(k) + 0.5) / 12 * 2 * .pi - .pi / 2 + 0.05 * sin(t * 0.25)
             return CGPoint(x: w / 2 + cos(a) * along - sin(a) * side, y: h / 2 + sin(a) * along + cos(a) * side)
         case .tree:
-            let b = branch(k, size)
-            let s = 0.28 + 0.72 * f
+            // 1か月なら、12本の枝に1日ずつ順に付けていく
+            let b = branch(month ? i % 12 : k, size)
+            let s = month ? 0.45 + 0.24 * Double(i / 12) : 0.28 + 0.72 * f
             let p = curve(b.from, b.bend, b.to, s)
             let spread = w * 0.06 * (0.4 + s)
             return CGPoint(x: p.x + (noise(i + 31) - 0.5) * 2 * spread + sway(p.y, h, t),
@@ -154,7 +181,7 @@ private struct LightArt {
     private func threads(_ c: GraphicsContext, _ points: [CGPoint]) {
         guard style != .tree else { return }
         // 天の川は、近い日どうしを星座のように結ぶ
-        let reach = style == .river ? 2 : 1
+        let reach = style == .river ? (month ? 31 : 2) : 1
         var last: Int?
         for i in points.indices where (scores[i] ?? 0) > 0 {
             if let l = last, i - l <= reach {
@@ -172,7 +199,7 @@ private struct LightArt {
         let level = Double(k) / 11, side = k % 2 == 0 ? -1.0 : 1.0
         let from = CGPoint(x: size.width / 2, y: size.height * (0.8 - 0.36 * level))
         let a = (82 - 70 * level) * .pi / 180 * side
-        let length = size.width * 0.44 * (1 - 0.22 * level)
+        let length = min(size.width * 0.44, size.height * 0.58) * (1 - 0.22 * level)
         let to = CGPoint(x: from.x + sin(a) * length, y: from.y - cos(a) * length * 0.86 - size.height * 0.07)
         return (from, CGPoint(x: from.x + sin(a) * length * 0.55, y: from.y - cos(a) * length * 0.2), to)
     }
@@ -195,8 +222,8 @@ private struct LightArt {
         c.fill(trunk, with: .linearGradient(Gradient(colors: [bark.opacity(0.1), bark.opacity(0.6)]), startPoint: CGPoint(x: 0, y: h * 0.42), endPoint: CGPoint(x: 0, y: h * 0.9)))
         for k in 0..<12 {
             let b = branch(k, size), span = days / 12
-            let month = scores[min(k * span, days - 1)..<min((k + 1) * span, days)]
-            let filled = month.reduce(0) { $0 + ($1 ?? 0) } / Double(max(month.count, 1))
+            let part = month ? stride(from: k, to: days, by: 12).map { scores[$0] } : Array(scores[min(k * span, days - 1)..<min((k + 1) * span, days)])
+            let filled = part.reduce(0) { $0 + ($1 ?? 0) } / Double(max(part.count, 1))
             var p = Path()
             p.move(to: CGPoint(x: b.from.x + sway(b.from.y, h, t), y: b.from.y))
             p.addQuadCurve(to: CGPoint(x: b.to.x + sway(b.to.y, h, t), y: b.to.y), control: b.bend)
@@ -226,22 +253,23 @@ private struct LightArt {
 
     // MARK: 山なみ
 
-    /// 1か月が1本の稜線。できた日が続くほど、山が高くなる。
+    /// 1か月が1本の稜線。できた日が続くほど、山が高くなる。月だけなら、1週間が1本。
     private func ridges(_ context: GraphicsContext, _ size: CGSize, _ t: Double, _ shown: Int) {
-        let row = size.height / 13.5, span = Double(days) / 12
-        for k in 0..<12 {
+        let rows = month ? (days + 6) / 7 : 12, span = month ? 7 : Double(days) / 12
+        let row = size.height / (Double(rows) + (month ? 1.2 : 1.5))
+        for k in 0..<rows {
             let from = Int(Double(k) * span), to = min(Int(Double(k + 1) * span), days - 1)
             guard from < shown else { return }
-            let base = row * (Double(k) + 2.4), count = max(to - from, 1)
+            let base = row * (Double(k) + (month ? 2 : 2.4)), count = month ? 7 : max(to - from, 1)
             let points = (from...max(to, from)).prefix(max(shown - from, 1)).map { i -> CGPoint in
                 let near = (-3...3).reduce(0.0) { sum, d in
                     let s = scores.indices.contains(i + d) ? scores[i + d] ?? 0 : 0
-                    return sum + s * exp(-Double(d * d) / 2.4)
+                    return sum + s * exp(-Double(d * d) / (month ? 0.5 : 2.4))
                 }
                 let edge = sin(Double(i - from) / Double(count) * .pi)
                 let swell = 1 + 0.06 * sin(t * 1.1 + Double(i) * 0.35)
                 return CGPoint(x: 12 + (size.width - 24) * Double(i - from) / Double(count),
-                               y: base - near / 2.7 * row * 2.5 * (0.35 + 0.65 * edge) * swell)
+                               y: base - near / (month ? 1.27 : 2.7) * row * (month ? 1.6 : 2.5) * (0.35 + 0.65 * edge) * swell)
             }
             var line = Path()
             line.move(to: points[0])
@@ -266,7 +294,32 @@ private struct LightArt {
             for (n, p) in points.enumerated() {
                 let flash = pulse(from + n, t)
                 if flash > 0.05 { dot(light, p, 1 + 2.4 * flash, .color(.white.opacity(flash))) }
-                if from + n == today { marker(context, p, t) }
+                if !month, from + n == today { marker(context, p, t) }
+            }
+        }
+    }
+
+    // MARK: 1か月の花
+
+    /// 1日が花びら1枚。できた日の花びらに色がつく。
+    private func petals(_ context: GraphicsContext, _ size: CGSize) {
+        let radius = min(size.width, size.height) / 2 - 6
+        for i in 0..<days {
+            var c = context
+            c.translateBy(x: size.width / 2, y: size.height / 2)
+            c.rotate(by: .radians(Double(i) / Double(days) * 2 * .pi))
+            let s = scores[i] ?? 0, near = -radius * 0.5, far = -radius * (0.8 + 0.2 * s), wide = radius * 0.13
+            var petal = Path()
+            petal.move(to: CGPoint(x: 0, y: near))
+            petal.addCurve(to: CGPoint(x: 0, y: far), control1: CGPoint(x: -wide, y: near * 1.2), control2: CGPoint(x: -wide, y: far * 0.92))
+            petal.addCurve(to: CGPoint(x: 0, y: near), control1: CGPoint(x: wide, y: far * 0.92), control2: CGPoint(x: wide, y: near * 1.2))
+            if s > 0 {
+                c.blendMode = .plusLighter
+                c.fill(petal, with: .linearGradient(Gradient(colors: [colors[i].opacity(0.15), colors[i].opacity(0.45 + 0.5 * s)]),
+                                                    startPoint: CGPoint(x: 0, y: near), endPoint: CGPoint(x: 0, y: far)))
+                c.stroke(petal, with: .color(colors[i]), lineWidth: 1)
+            } else {
+                c.stroke(petal, with: .color(.white.opacity(i < today ? 0.35 : 0.2)), lineWidth: 0.7)
             }
         }
     }

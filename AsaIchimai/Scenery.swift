@@ -29,6 +29,11 @@ enum Theme: String, Codable, CaseIterable {
         return (theme, theme != .dawn && theme != .night && Self.isDark(hour))
     }
 
+    /// ふりかえりの画像に使うテーマ。「おまかせ」なら、その月の昼の景色。
+    func forMonth(_ month: Date) -> Theme {
+        self == .auto ? Self.automatic(month: cal.component(.month, from: month), hour: 12) : self
+    }
+
     var image: String {
         switch self {
         case .auto, .dawn: "dawn"

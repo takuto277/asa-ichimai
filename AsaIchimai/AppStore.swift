@@ -13,6 +13,8 @@ struct Settings: Codable {
     var theme: Theme?
     var light: LightStyle?
     var lightColor: LightColor?
+    /// ふりかえりを見た月("2027-01")。
+    var reviewed: String?
 }
 
 @MainActor @Observable
@@ -140,6 +142,44 @@ final class AppStore {
     func dayScore(_ key: String) -> Double? {
         let logs = goals.compactMap { $0.logs[key] }
         return logs.isEmpty ? nil : Double(logs.filter(\.done).count) / Double(logs.count)
+    }
+
+    // MARK: 月のふりかえり
+
+    /// その月の結果。今月なら、きょうまでで数える。
+    func review(of month: Date) -> [(goal: Goal, done: Int, target: Int)] {
+        let interval = cal.dateInterval(of: .month, for: month)!
+        let tomorrow = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: .now))!
+        return goals.compactMap { goal in
+            goal.tally(from: interval.start, to: min(interval.end, tomorrow)).map { (goal, $0.done, $0.target) }
+        }
+    }
+
+    /// ふりかえれる月(古い順)。
+    var reviewMonths: [Date] {
+        guard let first = goals.map(\.start).min() else { return [] }
+        var month = cal.dateInterval(of: .month, for: first)!.start, months: [Date] = []
+        while month <= .now {
+            if !review(of: month).isEmpty { months.append(month) }
+            month = cal.date(byAdding: .month, value: 1, to: month)!
+        }
+        return months
+    }
+
+    func markReviewed(_ month: Date) {
+        let key = String(dayKey(month).prefix(7))
+        if key > settings.reviewed ?? "" { settings.reviewed = key }
+    }
+
+    /// 月の最後の日と、次の月の3日までに案内する月。1回もできていない月や、見た月は案内しない。
+    var monthToReview: Date? {
+        let today = cal.startOfDay(for: .now), interval = cal.dateInterval(of: .month, for: today)!
+        let month: Date
+        if daysBetween(today, interval.end) == 1 { month = interval.start }
+        else if cal.component(.day, from: today) <= 3 { month = cal.date(byAdding: .month, value: -1, to: interval.start)! }
+        else { return nil }
+        guard settings.reviewed != String(dayKey(month).prefix(7)), review(of: month).contains(where: { $0.done > 0 }) else { return nil }
+        return month
     }
 
     // MARK: 朝の一枚

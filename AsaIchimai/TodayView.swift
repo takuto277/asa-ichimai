@@ -11,12 +11,19 @@ struct TodayView: View {
     @State private var late: [Goal.ID: Set<Date>] = [:]
     @State private var planning = false
     @State private var showingCard = false
+    @State private var reviewing: Date?
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
                 header
                 ForEach(store.toCelebrate) { finish($0) }
+                if let month = store.monthToReview {
+                    Button { reviewing = month } label: {
+                        Label("\(cal.component(.month, from: month))月のふりかえりができました", systemImage: "photo.on.rectangle.angled").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass(.regular.tint(.black.opacity(0.25)))).controlSize(.large).font(.headline)
+                }
                 if store.active.isEmpty {
                     welcome
                     ForEach(lateDays, id: \.self) { lateSection($0) }
@@ -43,6 +50,9 @@ struct TodayView: View {
         .onChange(of: phase) { _, new in if new == .background { late = [:] } }
         .sheet(isPresented: $planning) { PlanView() }
         .sheet(isPresented: $showingCard) { MorningCardView() }
+        .sheet(isPresented: Binding(get: { reviewing != nil }, set: { if !$0 { reviewing = nil } })) {
+            if let reviewing { MonthView(month: reviewing) }
+        }
     }
 
     private var header: some View {

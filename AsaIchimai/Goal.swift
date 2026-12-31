@@ -159,6 +159,13 @@ struct Goal: Identifiable, Codable {
         return doneCount(from: interval.start, before: interval.end)
     }
 
+    /// from から to の前日までに、できた回数と予定の回数。その間に予定が無ければ nil。
+    func tally(from: Date, to: Date) -> (done: Int, target: Int)? {
+        let done = doneCount(from: from, before: to), planned = expected(before: to) - expected(before: from)
+        guard done > 0 || planned > 0, endedOn == nil || !logs.isEmpty else { return nil }
+        return (done, max(Int(planned.rounded()), 1))
+    }
+
     /// 今日「やった？」と聞くか。曜日を決めた目標はその曜日だけ。ほかは、今週・今月の分が終わっていれば聞かない。月の目標は日曜と月末だけ。
     func asks(on day: Date) -> Bool {
         guard day >= start, day < end, logs[dayKey(day)] == nil else { return false }

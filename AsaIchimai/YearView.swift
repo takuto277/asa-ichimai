@@ -5,6 +5,14 @@ struct YearView: View {
     @State private var planning = false
     @State private var showingSettings = false
     @State private var selected: Goal.ID?
+    @State private var reviewing = {
+        #if DEBUG
+        // 画面確認用: `-tab 1 -review 1` で、ふりかえりを開く
+        return UserDefaults.standard.bool(forKey: "review")
+        #else
+        return false
+        #endif
+    }()
 
     /// 年をまたぐ短い目標があっても、いまの年より前には戻らない。
     private var year: Int {
@@ -24,6 +32,12 @@ struct YearView: View {
           ScrollView {
             VStack(spacing: 20) {
                 lights
+                if !store.reviewMonths.isEmpty {
+                    Button { reviewing = true } label: {
+                        Label("月のふりかえり", systemImage: "photo.on.rectangle.angled").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass(.regular.tint(.black.opacity(0.25)))).controlSize(.large).font(.headline)
+                }
                 ForEach(store.needsReview) { goal in reviewBanner(goal) }
                 ForEach(store.active) { goal in
                     Button { selected = goal.id } label: { GoalRow(goal: goal) }.buttonStyle(.plain)
@@ -48,6 +62,7 @@ struct YearView: View {
           }
         }
         .sheet(isPresented: $planning) { PlanView() }
+        .sheet(isPresented: $reviewing) { MonthView(month: store.monthToReview ?? store.reviewMonths.last ?? .now) }
         .sheet(isPresented: $showingSettings) { SettingsView() }
         .sheet(item: Binding(get: { selected.map(Selected.init) }, set: { selected = $0?.id })) { ReviseView(id: $0.id) }
     }
