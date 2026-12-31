@@ -13,22 +13,37 @@
 
 ## はじめに1回だけ用意するもの
 
-1. [Apple Developer Program](https://developer.apple.com/programs/enroll/) に登録する(年99ドル)。無料の個人チームでは送れない
-2. Xcode の Signing & Capabilities で、登録したチームを選んで1回ビルドする。App ID と App Group が登録される
-3. [App Store Connect](https://appstoreconnect.apple.com/apps) で新しいアプリを作る。名前は「君の決意」、バンドルIDは `io.github.takuto277.asaichimai`、SKU は好きな文字
-4. App Store Connect の「ユーザとアクセス」→「統合」→「App Store Connect API」で、チームキーを作る。役割は **Admin**(配布用の証明書を Apple 側で作って署名するため)。`.p8` のファイルは1回しかダウンロードできない
-5. GitHub の [Settings → Secrets and variables → Actions](https://github.com/takuto277/asa-ichimai/settings/secrets/actions) に、4つ登録する
+署名は **p12(証明書と秘密鍵)とプロファイル**、送るときの本人確認だけ **p8** を使う。
+
+1. **アプリ**: [App Store Connect](https://appstoreconnect.apple.com/apps) で新しいアプリを作る。名前は「君の決意」、バンドルIDは `io.github.takuto277.asaichimai`
+2. **p12**: Xcode の Settings → Accounts → チームを選ぶ → Manage Certificates → 左下の「+」→ Apple Distribution。できた証明書を右クリックして Export し、パスワードを付けて保存する
+3. **プロファイル2つ**: [Profiles](https://developer.apple.com/account/resources/profiles/list) の「+」→ Distribution の App Store Connect。2 の証明書を選び、アプリ用(`io.github.takuto277.asaichimai`)とウィジェット用(`…asaichimai.widget`)を1つずつ作って保存する
+4. **p8**: App Store Connect の [APIキー](https://appstoreconnect.apple.com/access/integrations/api) でチームキーを作る。役割は **App Manager** でよい。ダウンロードは1回だけ
+5. GitHub の [Secrets](https://github.com/takuto277/asa-ichimai/settings/secrets/actions) に7つ登録する
 
 | 名前 | 中身 |
 |---|---|
-| `ASC_KEY_ID` | キーID |
+| `DIST_P12` | p12 を文字にしたもの(下のコマンド) |
+| `DIST_P12_PASSWORD` | p12 に付けたパスワード |
+| `PROFILE_APP` | アプリ用のプロファイルを文字にしたもの |
+| `PROFILE_WIDGET` | ウィジェット用のプロファイルを文字にしたもの |
+| `ASC_KEY_ID` | p8 のキーID |
 | `ASC_ISSUER_ID` | Issuer ID |
-| `ASC_KEY_P8` | `.p8` ファイルの中身を全部(`-----BEGIN` の行から `-----END` の行まで) |
-| `APPLE_TEAM_ID` | チームID([メンバーシップ](https://developer.apple.com/account#MembershipDetailsCard)にある10文字) |
+| `ASC_KEY_P8` | p8 の中身を全部(BEGIN の行から END の行まで。文字にする必要はない) |
 
-`.p8` とその中身は、リポジトリやチャットに貼らない。
+p12 とプロファイルは、次のコマンドで文字にしてコピーし、そのまま貼る。
+
+```bash
+base64 -i ファイルの場所 | pbcopy
+```
+
+鍵のファイルも中身も、リポジトリやチャットには置かない。
 
 そろったら、Actions の「App Store Connect」を開き、「Run workflow」で1回試す。
+
+## 1年ごとの更新
+
+証明書とプロファイルは約1年で切れる。期限は CI の記録に出る。切れる前に 2 と 3 をやり直し、`DIST_P12`、`DIST_P12_PASSWORD`、`PROFILE_APP`、`PROFILE_WIDGET` を入れ替える。p8 に期限はない。使わなくなったら App Store Connect で無効にする。
 
 ## 番号
 
@@ -38,4 +53,5 @@
 ## 決めたこと
 
 - 鍵を使うのは `main` に上げたときと、手で動かしたときだけ。ほかの人のプルリクエストでは動かない
-- 署名は送るときに1回だけ。ビルドのたびに開発用の証明書が増えて、上限に当たるのを防ぐ
+- 署名は p12 とプロファイルで行う。p8 で自動署名もできるが、証明書を作れる強い権限(Admin)が要るので、送るだけの権限にとどめる
+- 署名は送るときに1回だけ

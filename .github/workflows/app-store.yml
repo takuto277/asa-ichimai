@@ -35,19 +35,17 @@ jobs:
       - name: 鍵がそろっているか
         id: keys
         env:
-          KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          KEY: ${{ secrets.ASC_KEY_P8 }}
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          HAVE: >-
+            ${{ secrets.DIST_P12 != '' && secrets.DIST_P12_PASSWORD != ''
+            && secrets.PROFILE_APP != '' && secrets.PROFILE_WIDGET != ''
+            && secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_P8 != '' }}
         run: |
-          if [ -n "$KEY_ID" ] && [ -n "$ISSUER_ID" ] && [ -n "$KEY" ] && [ -n "$TEAM_ID" ]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
+          echo "ready=$HAVE" >> "$GITHUB_OUTPUT"
+          if [ "$HAVE" != "true" ]; then
             echo "::notice::鍵がそろっていないので、ビルドの確認だけをします。用意のしかたは docs/ci.md"
           fi
 
-      # 毎回あたらしい開発用の証明書が増えないよう、署名は送るときに1回だけにする
+      # 署名は送るときに1回だけ。鍵がなくても、ここまでは確かめられる
       - name: 配布用にビルド
         run: |
           set -o pipefail
@@ -67,25 +65,82 @@ jobs:
             codesign -d --entitlements - --xml "$target" | grep -q "group.io.github.takuto277.asaichimai"
           done
 
-      - name: App Store Connect へ送る
+      - name: 証明書とプロファイルを入れる
+        id: signing
+        if: steps.keys.outputs.ready == 'true'
+        env:
+          DIST_P12: ${{ secrets.DIST_P12 }}
+          DIST_P12_PASSWORD: ${{ secrets.DIST_P12_PASSWORD }}
+          PROFILE_APP: ${{ secrets.PROFILE_APP }}
+          PROFILE_WIDGET: ${{ secrets.PROFILE_WIDGET }}
+        run: |
+          umask 077
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$DIST_P12" | base64 -D > "$RUNNER_TEMP/dist.p12"
+          security import "$RUNNER_TEMP/dist.p12" -P "$DIST_P12_PASSWORD" -f pkcs12 -k "$keychain" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/dist.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+
+          folder="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          mkdir -p "$folder"
+          install_profile() { # 中身、期待するバンドルID、出力の名前
+            printf '%s' "$1" | base64 -D > "$RUNNER_TEMP/$3.mobileprovision"
+            security cms -D -i "$RUNNER_TEMP/$3.mobileprovision" > "$RUNNER_TEMP/$3.plist"
+            id="$(plutil -extract Entitlements.application-identifier raw "$RUNNER_TEMP/$3.plist")"
+            if [ "${id#*.}" != "$2" ]; then
+              echo "::error::プロファイル $3 は $2 用ではありません"; exit 1
+            fi
+            uuid="$(plutil -extract UUID raw "$RUNNER_TEMP/$3.plist")"
+            mv "$RUNNER_TEMP/$3.mobileprovision" "$folder/$uuid.mobileprovision"
+            echo "$3=$uuid" >> "$GITHUB_OUTPUT"
+            echo "$3 の期限: $(plutil -extract ExpirationDate raw "$RUNNER_TEMP/$3.plist")"
+          }
+          install_profile "$PROFILE_APP" io.github.takuto277.asaichimai app
+          install_profile "$PROFILE_WIDGET" io.github.takuto277.asaichimai.widget widget
+          echo "team=$(plutil -extract TeamIdentifier.0 raw "$RUNNER_TEMP/app.plist")" >> "$GITHUB_OUTPUT"
+
+      # p8 は、送るときの本人確認だけに使う
+      - name: 署名して App Store Connect へ送る
         if: steps.keys.outputs.ready == 'true'
         env:
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           KEY: ${{ secrets.ASC_KEY_P8 }}
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TEAM_ID: ${{ steps.signing.outputs.team }}
+          APP_PROFILE: ${{ steps.signing.outputs.app }}
+          WIDGET_PROFILE: ${{ steps.signing.outputs.widget }}
         run: |
-          key="$RUNNER_TEMP/AuthKey.p8"
-          trap 'rm -f "$key"' EXIT
-          (umask 077; printf '%s\n' "$KEY" > "$key")
           options="$RUNNER_TEMP/ExportOptions.plist"
-          plutil -create xml1 "$options"
-          plutil -insert method -string app-store-connect "$options"
-          plutil -insert destination -string upload "$options"
-          plutil -insert signingStyle -string automatic "$options"
-          plutil -insert teamID -string "$TEAM_ID" "$options"
-          plutil -insert manageAppVersionAndBuildNumber -bool NO "$options"
-          xcodebuild -exportArchive -archivePath "$ARCHIVE" \
-            -exportOptionsPlist "$options" -exportPath "$RUNNER_TEMP/export" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
+          cat > "$options" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>export</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>provisioningProfiles</key><dict>
+              <key>io.github.takuto277.asaichimai</key><string>$APP_PROFILE</string>
+              <key>io.github.takuto277.asaichimai.widget</key><string>$WIDGET_PROFILE</string>
+            </dict>
+          </dict></plist>
+          PLIST
+          plutil -lint "$options"
+          xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$options" -exportPath "$RUNNER_TEMP/export"
+
+          key="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          (umask 077; printf '%s\n' "$KEY" > "$key")
+          xcrun altool --upload-package "$RUNNER_TEMP/export/AsaIchimai.ipa" \
+            --api-key "$KEY_ID" --api-issuer "$ISSUER_ID" --p8-file-path "$key"
+
+      - name: 鍵を消す
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP/dist.p12"
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
