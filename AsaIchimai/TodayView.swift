@@ -212,7 +212,7 @@ private struct TodayRow: View {
     let answer: (Bool, CGPoint?) -> Void
 
     private var log: Goal.Log? { goal.logs[dayKey(.now)] }
-    private var asking: Bool { goal.asks(on: .now) }
+    private var asking: Bool { goal.canRecord(on: .now) }
 
     private var note: String {
         if goal.start > .now { return "\(goal.start.formatted(.dateTime.month().day().locale(cal.locale!)))から・\(goal.pace.label)" }

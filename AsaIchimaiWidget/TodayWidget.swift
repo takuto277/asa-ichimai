@@ -26,7 +26,7 @@ struct Entry: TimelineEntry {
 
     /// きょう聞く目標と、きょう答えた目標。
     var today: [Goal] {
-        goals.filter { $0.endedOn == nil && $0.end > date && ($0.asks(on: date) || $0.logs[dayKey(date)] != nil) }
+        goals.filter { $0.endedOn == nil && $0.end > date && ($0.canRecord(on: date) || $0.logs[dayKey(date)] != nil) }
     }
 }
 

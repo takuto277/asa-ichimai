@@ -126,7 +126,7 @@ final class AppStore {
     }
     /// 結果をまだ見ていない目標。年をまたいでも残す。
     var toCelebrate: [Goal] { goals.filter { $0.finished() && $0.closed != true } }
-    var toAsk: [Goal] { active.filter { $0.asks(on: .now) } }
+    var toAsk: [Goal] { active.filter { $0.canRecord(on: .now) } }
     var needsReview: [Goal] { active.filter { [.review, .great].contains($0.health()) } }
     /// 1年の達成率。写真の色のもどり具合に使う。
     var yearRate: Double {
