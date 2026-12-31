@@ -130,18 +130,18 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.plain)
                     VStack(alignment: .leading, spacing: 8) {
-                        let now = Buddy.stage(store.buddyRate)
+                        let growth = store.growth, now = growth.stage
                         LazyVGrid(columns: Array(repeating: GridItem(), count: 4), spacing: 10) {
-                            ForEach(0...Buddy.last, id: \.self) { stage in
+                            ForEach(0...Growth.last, id: \.self) { stage in
                                 VStack(spacing: 2) {
                                     Image(store.buddy.image(stage)).resizable().scaledToFit().frame(height: 56).opacity(stage <= now ? 1 : 0.45)
-                                    Text(stage == 0 ? "はじめ" : stage == 1 ? "決意" : "\(Buddy.steps[stage - 2])%")
+                                    Text(stage == 0 ? "はじめ" : stage == 1 ? "決意" : stage == Growth.last ? "やりとげた" : "光 \(Growth.steps[stage - 2])")
                                         .font(.caption2.weight(stage == now ? .bold : .regular)).foregroundStyle(stage == now ? Color.coral : .secondary)
                                 }
                             }
                         }
                         .accessibilityHidden(true)
-                        Text(store.buddy.growth + (Buddy.next(store.buddyRate).map { "つぎは達成率\($0)%で育ちます。" } ?? "")).font(.footnote).foregroundStyle(.secondary)
+                        Text("「できた」の光を\(growth.lights)こ、ともしました。" + (growth.left.map { "あと\($0)こで育ちます。" } ?? "") + "\n" + store.buddy.growth).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 Section {
@@ -182,7 +182,7 @@ struct SettingsView: View {
         let on = store.buddy == buddy
         return Button { withAnimation(.spring) { store.settings.buddy = buddy } } label: {
             VStack(spacing: 4) {
-                BuddyView(rate: store.buddyRate ?? 0, size: 74, kind: buddy)
+                BuddyView(growth: store.growth, size: 74, kind: buddy)
                 Text(buddy.rawValue).font(.footnote.weight(on ? .bold : .regular))
             }
             .frame(maxWidth: .infinity).padding(.vertical, 10)

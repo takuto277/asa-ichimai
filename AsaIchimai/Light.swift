@@ -78,13 +78,15 @@ struct YearLight: View {
     }
 }
 
-/// 光と達成率。形に合わせて、数字を空いているところに置く。
+/// 光と、いまの調子か達成率。形に合わせて、数字を空いているところに置く。
 struct LightPage: View {
     var style: LightStyle
     var tint: LightColor
     var first: Date
     var end: Date
     var rate: Double
+    /// 渡すと、達成率のかわりに「いまの調子」を出す。中身が nil なら、まだ始まったばかり。
+    var condition: Double??
     var photo: PhotoLight?
     var mode = PhotoMode.color
     var active = true
@@ -93,9 +95,19 @@ struct LightPage: View {
     var body: some View {
         let art = YearLight(style: style, tint: tint, first: first, end: end, photo: photo, mode: mode, rate: rate, active: active, score: score)
         let number = VStack(spacing: 2) {
-            Text(rate, format: .percent.precision(.fractionLength(0)))
-                .font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
-            Text("達成率").font(.caption)
+            // 写真は達成率の分だけ色がもどるので、数字も達成率にそろえる
+            if let condition, style != .photo {
+                if let condition {
+                    Text("いまの調子").font(.caption)
+                    percent(condition)
+                    Text(condition >= 0.8 ? "順調" : condition >= 0.5 ? "少しゆっくり" : "見直しどき").font(.system(.subheadline, design: .rounded, weight: .bold))
+                } else {
+                    Text("はじまった\nばかり").font(.system(.title2, design: .rounded, weight: .bold)).multilineTextAlignment(.center)
+                }
+            } else {
+                percent(rate)
+                Text(condition == nil ? "達成率" : "1年の達成率").font(.caption)
+            }
         }
         if style == .japan {
             // 日本海の空いたところに達成率を置く
@@ -105,6 +117,10 @@ struct LightPage: View {
         } else {
             VStack(spacing: 4) { number; art }
         }
+    }
+
+    private func percent(_ value: Double) -> some View {
+        Text(value, format: .percent.precision(.fractionLength(0))).font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
     }
 }
 

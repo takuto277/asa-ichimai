@@ -73,7 +73,7 @@ struct MonthView: View {
 
     private func render() {
         let renderer = ImageRenderer(content: MonthCard(
-            title: title, theme: (store.settings.theme ?? .auto).forMonth(month), buddy: store.buddy, style: style, tint: store.settings.lightColor ?? .seasons,
+            title: title, theme: (store.settings.theme ?? .auto).forMonth(month), buddy: store.buddy.image(store.goals.growth(on: min(cal.date(byAdding: .day, value: -1, to: cal.dateInterval(of: .month, for: month)!.end)!, .now)).stage), style: style, tint: store.settings.lightColor ?? .seasons,
             month: month, items: store.review(of: month), showNames: showNames, photo: store.photo, mode: store.settings.photoMode ?? .color, score: store.dayScore))
         renderer.scale = 3
         renderer.isOpaque = true
@@ -102,7 +102,8 @@ struct MonthView: View {
 private struct MonthCard: View {
     let title: String
     let theme: Theme
-    let buddy: Buddy
+    /// その月の終わりの、キャラの姿。
+    let buddy: String
     let style: LightStyle
     let tint: LightColor
     let month: Date
@@ -136,7 +137,7 @@ private struct MonthCard: View {
         .padding(.top, 22).padding(.horizontal, 22)
         .foregroundStyle(.white)
         .frame(width: 360, height: 450)
-        .overlay(alignment: .bottomTrailing) { Image(buddy.image(Buddy.stage(rate))).resizable().scaledToFit().frame(width: 66).padding(12) }
+        .overlay(alignment: .bottomTrailing) { Image(buddy).resizable().scaledToFit().frame(width: 66).padding(12) }
         .overlay(alignment: .bottomLeading) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("君の決意").font(.system(size: 12, weight: .bold, design: .rounded))

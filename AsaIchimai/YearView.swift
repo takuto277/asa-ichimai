@@ -136,7 +136,7 @@ struct YearView: View {
                     Text("写真から光の場所を探しています")
                 } else {
                     Image(systemName: "person.crop.rectangle").font(.system(size: 54, weight: .light))
-                    Text("好きな写真を選ぶと、白黒の写真に\n達成率の分だけ色がもどります。").multilineTextAlignment(.center)
+                    Text("好きな写真を選ぶと、白黒の写真に\n1年の達成率の分だけ色がもどります。").multilineTextAlignment(.center)
                     PhotosPicker("写真を選ぶ", selection: $picked, matching: .images).mainButton()
                     Text("写真は、このiPhoneの中だけで使います。").font(.caption).opacity(0.85)
                     if unreadable { Text("この写真は使えませんでした。ほかの写真をお試しください。").font(.footnote) }
@@ -182,7 +182,7 @@ struct YearView: View {
 
     private func page(_ style: LightStyle) -> some View {
         LightPage(style: style, tint: tint.wrappedValue, first: firstDay, end: newYear(year + 1),
-                  rate: store.yearRate, photo: store.photo, mode: mode.wrappedValue, active: !store.covered, score: store.dayScore)
+                  rate: store.yearRate, condition: .some(store.condition), photo: store.photo, mode: mode.wrappedValue, active: !store.covered, score: store.dayScore)
     }
 
     private struct Selected: Identifiable { var id: Goal.ID }
@@ -190,7 +190,7 @@ struct YearView: View {
     private func reviewBanner(_ goal: Goal) -> some View {
         Button { selected = goal.id } label: {
             HStack(spacing: 14) {
-                BuddyView(rate: goal.yearRate, happy: goal.health() == .great, size: 56)
+                BuddyView(growth: store.growth, happy: goal.health() == .great, size: 56)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(goal.health() == .great ? "「\(goal.title)」、絶好調です" : "「\(goal.title)」、形を変えてみない？").font(.headline)
                     Text(goal.health() == .great ? "ペースを上げる案があります" : "続けやすくする案を用意しました").font(.footnote).opacity(0.85)

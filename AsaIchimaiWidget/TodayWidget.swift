@@ -22,7 +22,7 @@ struct Entry: TimelineEntry {
     var theme: Theme
     var buddy = Buddy.daruma
 
-    var mascot: String { buddy.image(Buddy.stage(goals.rate(on: date))) }
+    var mascot: String { buddy.image(goals.growth(on: date).stage) }
 
     /// きょう聞く目標と、きょう答えた目標。
     var today: [Goal] {

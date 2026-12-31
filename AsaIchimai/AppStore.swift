@@ -93,17 +93,25 @@ final class AppStore {
     var toCelebrate: [Goal] { goals.filter { $0.finished() && $0.closed != true } }
     var toAsk: [Goal] { active.filter { $0.asks(on: .now) } }
     var needsReview: [Goal] { active.filter { [.review, .great].contains($0.health()) } }
-    var yearRate: Double { buddyRate ?? 0 }
-    var buddy: Buddy { settings.buddy ?? .daruma }
-    /// キャラの育ち具合。目標が無ければ nil。
-    var buddyRate: Double? {
+    /// 1年の達成率。写真の色のもどり具合に使う。
+    var yearRate: Double {
         #if DEBUG
-        // 画面確認用: `-rate 0.6`。きょう「できた」を押すたびに1%上がる
-        if demo, let rate = UserDefaults.standard.string(forKey: "rate").flatMap(Double.init) {
-            return min(rate + 0.01 * Double(goals.filter { $0.logs[dayKey(.now)]?.done == true }.count), 1)
+        // 画面確認用: `-rate 0.6`
+        if demo, let rate = UserDefaults.standard.string(forKey: "rate").flatMap(Double.init) { return rate }
+        #endif
+        return goals.rate() ?? 0
+    }
+    var condition: Double? { goals.condition() }
+    var buddy: Buddy { settings.buddy ?? .daruma }
+    var growth: Growth {
+        var growth = goals.growth()
+        #if DEBUG
+        // 画面確認用: `-lights 14`。きょう「できた」を押すと、そこから増える
+        if demo, let n = UserDefaults.standard.string(forKey: "lights").flatMap(Int.init) {
+            growth.lights = n + goals.filter { $0.logs[dayKey(.now)]?.done == true }.count
         }
         #endif
-        return goals.rate()
+        return growth
     }
 
     func add(_ new: [Goal]) { reload(); goals += new; goalsChanged() }

@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// 選んだキャラ。達成率で育ち、左右に揺れる。うれしいと跳ねて、明るく光る。
+/// 選んだキャラ。ともした光の数で育ち、左右に揺れる。うれしいと跳ねて、明るく光る。
 struct BuddyView: View {
-    /// nil なら、目標を決める前の姿。
-    var rate: Double?
+    var growth: Growth
     var happy = false
     var size: CGFloat = 130
     /// 設定で見比べるときだけ、選んでいないキャラを出す。
@@ -14,8 +13,8 @@ struct BuddyView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let buddy = kind ?? store.buddy, stage = Buddy.stage(rate)
-        let glow = stage == 0 ? 0 : happy || stage == Buddy.last ? 0.85 : 0.15 + 0.4 * (rate ?? 0)
+        let buddy = kind ?? store.buddy, stage = growth.stage
+        let glow = stage == 0 ? 0 : happy || stage == Growth.last ? 0.85 : 0.15 + 0.4 * min(Double(growth.lights) / Double(Growth.steps.last!), 1)
         TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { timeline in
             let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
             let sway = sway(buddy, t)
