@@ -316,6 +316,10 @@ final class AppStore {
         ]
         // `-finished` を付けると、3つ目は期間が終わった目標になる
         let ended = ProcessInfo.processInfo.arguments.contains("-finished")
+        // `-new` を付けると、きょう始めたばかりの目標だけになる
+        if ProcessInfo.processInfo.arguments.contains("-new") {
+            return specs.map { Goal(year: year + 1, title: $0.0, emoji: $0.1, segments: [.init(start: today, pace: $0.2)]) }
+        }
         return specs.enumerated().map { n, s in
             var goal = Goal(year: year + 1, title: s.0, emoji: s.1, segments: [.init(start: start, pace: s.2)])
             if ended, n == 2 { goal.span = .months3 }
