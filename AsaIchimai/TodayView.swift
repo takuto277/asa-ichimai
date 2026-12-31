@@ -46,7 +46,7 @@ struct TodayView: View {
             .padding()
         }
         .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize)
-        .background { Scenery(flowers: store.flowers, paused: store.covered) }
+        .background { Scenery(flowers: store.flowers, paused: store.covered || store.guiding) }
         .foregroundStyle(.white)
         .overlay {
             if burst != .distantPast {
@@ -60,6 +60,7 @@ struct TodayView: View {
         .overlay { if !flights.isEmpty { Flights(flights: flights, target: buddyPlace) { _ in land() } ended: { id in flights.removeAll { $0.id == id } } } }
         .sensoryFeedback(.success, trigger: doneTick)
         .sensoryFeedback(.impact(weight: .medium), trigger: burst)
+        .onChange(of: store.growth.empty) { old, new in if old, !new { awaken() } }
         .onChange(of: phase) { _, new in if new == .background { late = [:] } }
         .sheet(isPresented: $planning) { PlanView() }
         .sheet(isPresented: $showingCard) { MorningCardView() }
@@ -197,6 +198,16 @@ struct TodayView: View {
 
     /// 光がキャラに入った。ここで姿を変え、花びらを散らす。
     private func land() { burst = .now; before = nil }
+
+    /// はじめて目標を決めた。画面が戻ってから、片目や明かりを入れる。
+    private func awaken() {
+        before = (Growth(empty: true), false)
+        Task {
+            try? await Task.sleep(for: .seconds(1.4))
+            doneTick += 1
+            land()
+        }
+    }
 
     private func undo(_ goal: Goal, _ day: Date) {
         withAnimation(.spring(duration: 0.4)) {

@@ -18,6 +18,7 @@ struct AsaIchimaiApp: App {
 }
 
 private struct RootView: View {
+    @Environment(AppStore.self) private var store
     @State private var tab = {
         #if DEBUG
         // 画面確認用: `-tab 1` で「1年」から始める
@@ -32,6 +33,8 @@ private struct RootView: View {
             Tab("きょう", systemImage: "sun.horizon.fill", value: 0) { TodayView() }
             Tab("1年", systemImage: "circle.hexagongrid.fill", value: 1) { YearView() }
         }
+        .accessibilityHidden(store.guiding)
+        .overlay { if store.guiding { GuideView().transition(.opacity) } }
         #if DEBUG
         .overlay(alignment: .bottom) { SamplePanel() }
         #endif

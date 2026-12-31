@@ -18,6 +18,8 @@ struct Settings: Codable {
     var photoMode: PhotoMode?
     /// ふりかえりを見た月("2027-01")。
     var reviewed: String?
+    /// はじめの案内を見た。
+    var guided: Bool?
 }
 
 @MainActor @Observable
@@ -49,6 +51,11 @@ final class AppStore {
     private(set) var photo: PhotoLight?
     /// シートが開いている間は true。裏の景色の動きを止めて軽くする。
     var covered = false
+    /// 使い方の案内を出しているあいだは true。
+    private(set) var guiding = false
+
+    func startGuide() { guiding = true }
+    func endGuide() { guiding = false; settings.guided = true }
 
     private init() {
         #if DEBUG
@@ -59,7 +66,9 @@ final class AppStore {
         demo = false
         #endif
         if demo {
-            goals = Self.demoGoals()
+            // 画面確認用: `-guide 1` で、はじめて開いたときの案内から始める
+            guiding = UserDefaults.standard.integer(forKey: "guide") > 0
+            goals = guiding ? [] : Self.demoGoals()
             // 画面確認用: `-light 木 -tint 金`
             settings.light = UserDefaults.standard.string(forKey: "light").flatMap(LightStyle.init)
             settings.lightColor = UserDefaults.standard.string(forKey: "tint").flatMap(LightColor.init)
@@ -79,6 +88,7 @@ final class AppStore {
         }
         Shared.migrate()
         load()
+        guiding = goals.isEmpty && settings.guided != true
     }
 
     private func load() {

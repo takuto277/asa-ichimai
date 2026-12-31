@@ -65,7 +65,9 @@ struct YearLight: View {
             // 30日の目標は、1日を大きく描く
             month: days <= 31,
             places: style == .japan ? Japan.places(days) : style == .photo ? photo?.places(days) ?? [] : [],
-            photo: style == .photo ? photo : nil, mode: mode, rate: rate)
+            photo: style == .photo ? photo : nil, mode: mode, rate: rate,
+            // 年輪は45秒で1周する
+            spin: reduceMotion ? 0 : 2 * .pi / 45)
         TimelineView(.animation(minimumInterval: 1 / 24, paused: reduceMotion || !active)) { timeline in
             Canvas { context, size in
                 let t = reduceMotion ? 60 : timeline.date.timeIntervalSince(appeared)
@@ -109,6 +111,8 @@ struct LightPage: View {
                 Text(condition == nil ? "達成率" : "1年の達成率").font(.caption)
             }
         }
+        // 文字を大きくしていても、光の輪の中に収める
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         if style == .japan {
             // 日本海の空いたところに達成率を置く
             ZStack(alignment: .topLeading) { art; number.padding(.top, 44).padding(.leading, 18) }
@@ -160,6 +164,8 @@ private struct LightArt {
     var photo: PhotoLight?
     var mode = PhotoMode.color
     var rate = 0.0
+    /// 年輪が回る速さ(1秒あたりの角度)。画像にするときは回さない。
+    var spin = 0.0
     private var days: Int { scores.count }
 
     @MainActor func draw(_ context: GraphicsContext, _ size: CGSize, _ t: Double) {
@@ -217,10 +223,10 @@ private struct LightArt {
         let w = size.width, h = size.height, radius = min(w, h) / 2 - 10
         switch style {
         case .rings where month:
-            let a = u * 2 * .pi - .pi / 2
+            let a = u * 2 * .pi - .pi / 2 + t * spin
             return CGPoint(x: w / 2 + cos(a) * radius * 0.92, y: h / 2 + sin(a) * radius * 0.92)
         case .rings:
-            let r = radius * (0.42 + 0.58 * u), a = u * 12 * .pi - .pi / 2 + t * 0.02
+            let r = radius * (0.42 + 0.58 * u), a = u * 12 * .pi - .pi / 2 + t * spin
             return CGPoint(x: w / 2 + cos(a) * r, y: h / 2 + sin(a) * r)
         case .flower:
             // 1か月で花びらを1枚ふちどる

@@ -171,6 +171,12 @@ struct SettingsView: View {
                     Text(denied ? "iPhoneの設定アプリで、このアプリの通知を許可してください。"
                                 : "通知を長押しすると、アプリを開かずに答えられます。時刻は目標ごとにも決められます。「1年」で目標を開いてください。")
                 }
+                Section {
+                    Button("使い方を見る", systemImage: "questionmark.circle") { store.startGuide(); dismiss() }
+                    Link(destination: URL(string: "https://github.com/takuto277/asa-ichimai/blob/main/docs/privacy.md")!) {
+                        Label("プライバシーポリシー", systemImage: "hand.raised")
+                    }
+                } footer: { Text("記録と写真は、このiPhoneの中だけに保存します。") }
                 #if DEBUG
                 Section("開発用") {
                     if store.sample == nil {
