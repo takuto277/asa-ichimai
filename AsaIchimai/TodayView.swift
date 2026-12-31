@@ -63,7 +63,7 @@ struct TodayView: View {
                 Text(headline).font(.system(.title, design: .rounded, weight: .bold))
             }
             Spacer()
-            Button { showingCard = true } label: { Mebae(happy: store.toAsk.isEmpty && !store.active.isEmpty, size: 84) }
+            Button { showingCard = true } label: { BuddyView(rate: store.buddyRate, happy: store.toAsk.isEmpty && !store.active.isEmpty, size: 96) }
                 .buttonStyle(.plain)
                 .accessibilityLabel("朝の一枚を引く")
                 .overlay(alignment: .bottomLeading) {
@@ -103,8 +103,8 @@ struct TodayView: View {
     private func finish(_ goal: Goal) -> some View {
         let name = Span.name(goal.span, from: goal.start)
         return VStack(spacing: 12) {
-            Text(goal.emoji).font(.system(size: 52))
-            Text("「\(goal.title)」\(goal.span?.rawValue ?? "この1年")、おつかれさま").font(.system(.title3, design: .rounded, weight: .bold))
+            BuddyView(rate: goal.yearRate, happy: true, size: 120).padding(.vertical, 8)
+            Text("\(goal.emoji) 「\(goal.title)」\(goal.span?.rawValue ?? "この1年")、おつかれさま").font(.system(.title3, design: .rounded, weight: .bold))
             Text(goal.yearRate, format: .percent.precision(.fractionLength(0)))
                 .font(.system(size: 48, weight: .bold, design: .rounded)).monospacedDigit()
             Text(goal.doneCount > goal.yearTarget ? "目標の\(goal.yearTarget)回をこえて、\(goal.doneCount)回できました。"
@@ -321,7 +321,7 @@ struct MorningCardView: View {
             RoundedRectangle(cornerRadius: 30)
                 .fill(LinearGradient(colors: [Color(red: 1, green: 0.66, blue: 0.42), Color(red: 0.93, green: 0.42, blue: 0.52)],
                                      startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay { Mebae(size: 150) }
+                .overlay { BuddyView(rate: store.buddyRate, size: 150) }
                 .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.5), lineWidth: 1.5).padding(10) }
         }
     }

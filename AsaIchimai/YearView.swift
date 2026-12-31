@@ -190,7 +190,7 @@ struct YearView: View {
     private func reviewBanner(_ goal: Goal) -> some View {
         Button { selected = goal.id } label: {
             HStack(spacing: 14) {
-                Mebae(happy: goal.health() == .great, size: 56)
+                BuddyView(rate: goal.yearRate, happy: goal.health() == .great, size: 56)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(goal.health() == .great ? "「\(goal.title)」、絶好調です" : "「\(goal.title)」、形を変えてみない？").font(.headline)
                     Text(goal.health() == .great ? "ペースを上げる案があります" : "続けやすくする案を用意しました").font(.footnote).opacity(0.85)

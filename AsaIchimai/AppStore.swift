@@ -12,6 +12,7 @@ struct Settings: Codable {
     var minute = 0
     /// 前の版の保存データに無いので、省略できる形にする。
     var theme: Theme?
+    var buddy: Buddy?
     var light: LightStyle?
     var lightColor: LightColor?
     var photoMode: PhotoMode?
@@ -46,6 +47,8 @@ final class AppStore {
             settings.light = UserDefaults.standard.string(forKey: "light").flatMap(LightStyle.init)
             settings.lightColor = UserDefaults.standard.string(forKey: "tint").flatMap(LightColor.init)
             settings.photoMode = UserDefaults.standard.string(forKey: "mode").flatMap(PhotoMode.init)
+            // 画面確認用: `-buddy 灯りの子`
+            settings.buddy = UserDefaults.standard.string(forKey: "buddy").flatMap(Buddy.init)
             // 画面確認用: `-photo 画像のパス -light 写真`
             if let path = UserDefaults.standard.string(forKey: "photo"), let data = FileManager.default.contents(atPath: path) {
                 Task {
@@ -90,13 +93,15 @@ final class AppStore {
     var toCelebrate: [Goal] { goals.filter { $0.finished() && $0.closed != true } }
     var toAsk: [Goal] { active.filter { $0.asks(on: .now) } }
     var needsReview: [Goal] { active.filter { [.review, .great].contains($0.health()) } }
-    var yearRate: Double {
+    var yearRate: Double { buddyRate ?? 0 }
+    var buddy: Buddy { settings.buddy ?? .daruma }
+    /// キャラの育ち具合。目標が無ければ nil。
+    var buddyRate: Double? {
         #if DEBUG
         // 画面確認用: `-rate 0.6`
         if demo, let rate = UserDefaults.standard.string(forKey: "rate").flatMap(Double.init) { return rate }
         #endif
-        let counted = active + finished
-        return counted.isEmpty ? 0 : counted.map(\.yearRate).reduce(0, +) / Double(counted.count)
+        return goals.rate()
     }
 
     func add(_ new: [Goal]) { reload(); goals += new; goalsChanged() }

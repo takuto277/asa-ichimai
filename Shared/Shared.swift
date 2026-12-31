@@ -12,6 +12,7 @@ enum Shared {
         var hour = 21
         var minute = 0
         var theme: Theme?
+        var buddy: Buddy?
     }
 
     static func load<T: Decodable>(_ key: String) -> T? {

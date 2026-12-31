@@ -134,6 +134,19 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("いっしょに続けるキャラ") {
+                    HStack(spacing: 8) {
+                        ForEach(Buddy.allCases, id: \.self) { choice($0) }
+                    }
+                    .buttonStyle(.plain)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            ForEach(0..<4) { Image(store.buddy.image($0)).resizable().scaledToFit().frame(maxWidth: .infinity).frame(height: 52) }
+                        }
+                        .accessibilityHidden(true)
+                        Text(store.buddy.growth).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
                 Section {
                     Picker("背景", selection: Binding(get: { store.settings.theme ?? .auto }, set: { store.settings.theme = $0 })) {
                         ForEach(Theme.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -166,6 +179,21 @@ struct SettingsView: View {
             .navigationTitle("設定")
             .toolbar { Button("閉じる") { dismiss() } }
         }
+    }
+
+    private func choice(_ buddy: Buddy) -> some View {
+        let on = store.buddy == buddy
+        return Button { withAnimation(.spring) { store.settings.buddy = buddy } } label: {
+            VStack(spacing: 4) {
+                BuddyView(rate: store.buddyRate ?? 0, size: 74, kind: buddy)
+                Text(buddy.rawValue).font(.footnote.weight(on ? .bold : .regular))
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 10)
+            .background(on ? Color.coral.opacity(0.18) : .clear, in: .rect(cornerRadius: 18))
+            .overlay { if on { RoundedRectangle(cornerRadius: 18).strokeBorder(Color.coral, lineWidth: 2) } }
+            .contentShape(.rect)
+        }
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func change(_ on: Bool) {
