@@ -112,10 +112,6 @@ final class AppStore {
         update(id) { $0.logs[key] = Goal.Log(done: done) }
     }
 
-    func setReason(_ reason: Reason, goal id: Goal.ID, key: String) {
-        update(id) { $0.logs[key]?.reason = reason }
-    }
-
     /// 回答を取り消す。
     func undo(_ id: Goal.ID, key: String = dayKey(.now)) { update(id) { $0.logs[key] = nil } }
 
@@ -320,14 +316,14 @@ final class AppStore {
                 goal.span = .days30
                 goal.segments[0].start = cal.date(byAdding: .day, value: -20, to: today)!
             }
-            // `-forgot` を付けると、1つ目は毎日の目標で3日分、2つ目は昨日の分を答え忘れている
-            let forgot = ProcessInfo.processInfo.arguments.contains("-forgot") ? [3, 1, 0][n] : 0
+            // `-forgot` を付けると、1つ目は毎日の目標で3日分、2つ目はきのうとおとといの分を答え忘れている
+            let forgot = ProcessInfo.processInfo.arguments.contains("-forgot") ? [3, 2, 0][n] : 0
             if forgot == 3 { goal.segments[0].pace = Pace(days: Set(1...7)) }
             for d in 0..<120 {
                 let done = noise(d * 7 + n * 131) < s.3
                 let day = cal.date(byAdding: .day, value: d, to: start)!, key = dayKey(day)
                 guard day >= goal.start, day < goal.end, d < 120 - forgot else { continue }
-                goal.logs[key] = .init(done: done, reason: done || n != 1 ? nil : .busy)
+                goal.logs[key] = .init(done: done)
             }
             return goal
         }

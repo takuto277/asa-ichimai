@@ -50,9 +50,6 @@ struct ReviseView: View {
             } else {
                 Text("2週間たつと、ペースを判定します。").font(.footnote).padding(.top, 6)
             }
-            if let reason = goal.topReason() {
-                Text("できなかった理由で多いのは「\(reason.rawValue)」です。").font(.footnote)
-            }
         }
         .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(22).glass(30)
     }
@@ -69,13 +66,6 @@ struct ReviseView: View {
             plan("arrow.up.forward", "\(up.label)に上げる", "いまの勢いなら届きそうです") { store.revise(id, pace: up) }
         }
         if health == .review || health == .slow {
-            if goal.topReason() == .forgot {
-                VStack(alignment: .leading) {
-                    Label("思い出しやすい時刻に変える", systemImage: "bell.fill").font(.headline)
-                    timeField(goal)
-                }
-                .padding(18).glass()
-            }
             if let lighter = goal.lighterPace() {
                 plan("leaf.fill", "\(lighter.label)に減らす", lighter.days == nil ? "実際にできているペースに合わせます" : "よくできている曜日を残します") { store.revise(id, pace: lighter) }
             }

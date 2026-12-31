@@ -11,7 +11,6 @@ struct TodayView: View {
     @State private var buddyPlace = Place()
     /// 光が届くまで見せておく、答える前のキャラの姿。
     @State private var before: (rate: Double?, happy: Bool)?
-    @State private var missed: (id: Goal.ID, key: String)?
     /// いま答えた「答え忘れ」。取り消せるように、画面を離れるまで残す。
     @State private var late: [Goal.ID: Set<Date>] = [:]
     @State private var planning = false
@@ -37,7 +36,6 @@ struct TodayView: View {
                     if !late.isEmpty { dayTitle("きょう", .now) }
                     ForEach(store.active) { goal in
                         TodayRow(goal: goal, undo: { undo(goal, .now) }) { answer(goal, .now, $0, $1) }
-                        if let missed, missed.id == goal.id, missed.key == dayKey(.now) { reasonPicker(missed.id, missed.key) }
                     }
                     ForEach(late, id: \.self) { lateSection($0) }
                     if store.active.allSatisfy({ $0.start > .now }) {
@@ -142,34 +140,13 @@ struct TodayView: View {
         .transition(.scale(scale: 0.9).combined(with: .opacity))
     }
 
-    private func reasonPicker(_ id: Goal.ID, _ key: String) -> some View {
-        VStack(spacing: 14) {
-            Text("教えてくれて、ありがとう").font(.system(.title3, design: .rounded, weight: .bold))
-            Text("理由がわかると、続けやすい形に直せます。").font(.footnote).opacity(0.85)
-            LazyVGrid(columns: [GridItem(), GridItem()], spacing: 10) {
-                ForEach(Reason.allCases, id: \.self) { reason in
-                    Button {
-                        store.setReason(reason, goal: id, key: key)
-                        close()
-                    } label: {
-                        Text(reason.rawValue).fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 34)
-                    }
-                    .buttonStyle(.bordered).tint(.white)
-                }
-            }
-            Button("答えずに進む", action: close).font(.footnote).frame(minHeight: 44)
-        }
-        .padding(22).glass(30)
-        .transition(.scale(scale: 0.9).combined(with: .opacity))
-    }
-
     private func isLate(_ goal: Goal, _ day: Date) -> Bool {
         goal.forgotten().contains(day) || late[goal.id]?.contains(day) == true
     }
 
     /// 答え忘れのある日(新しい順)。終わったばかりの目標も、最後の数日は答えられる。
     private var lateDays: [Date] {
-        (1...3).map { cal.date(byAdding: .day, value: -$0, to: cal.startOfDay(for: .now))! }
+        (1...2).map { cal.date(byAdding: .day, value: -$0, to: cal.startOfDay(for: .now))! }
             .filter { day in (store.active + store.toCelebrate).contains { isLate($0, day) } }
     }
 
@@ -185,7 +162,7 @@ struct TodayView: View {
 
     @ViewBuilder private func lateSection(_ day: Date) -> some View {
         let ago = daysBetween(day, .now), items = (store.active + store.toCelebrate).filter { isLate($0, day) }
-        let name = ago == 1 ? "きのう" : ago == 2 ? "おととい" : "\(ago)日前"
+        let name = ago == 1 ? "きのう" : "おととい"
         VStack(spacing: 8) {
             dayTitle(name, day)
             VStack(spacing: 4) {
@@ -201,7 +178,6 @@ struct TodayView: View {
                 }
             }
             .padding(.horizontal, 18).padding(.vertical, 8).glass()
-            if let missed, missed.key == dayKey(day) { reasonPicker(missed.id, missed.key) }
         }
         .transition(.opacity)
     }
@@ -211,7 +187,6 @@ struct TodayView: View {
         withAnimation(.spring(duration: 0.45, bounce: 0.25)) {
             if !cal.isDateInToday(day) { late[goal.id, default: []].insert(day) }
             store.answer(goal.id, done: done, key: dayKey(day))
-            missed = done ? nil : (goal.id, dayKey(day))
         }
         guard done else { return }
         doneTick += 1
@@ -225,11 +200,8 @@ struct TodayView: View {
     private func undo(_ goal: Goal, _ day: Date) {
         withAnimation(.spring(duration: 0.4)) {
             store.undo(goal.id, key: dayKey(day))
-            if missed?.id == goal.id { missed = nil }
         }
     }
-
-    private func close() { withAnimation(.spring(duration: 0.4)) { missed = nil } }
 }
 
 private struct TodayRow: View {

@@ -81,13 +81,9 @@ enum Span: String, Codable, CaseIterable {
     }
 }
 
-enum Reason: String, Codable, CaseIterable {
-    case forgot = "忘れてた", busy = "時間がない", mood = "気が乗らない", sick = "体調・予定"
-}
-
 struct Goal: Identifiable, Codable {
     struct Segment: Codable { var start: Date; var pace: Pace }
-    struct Log: Codable { var done: Bool; var reason: Reason? }
+    struct Log: Codable { var done: Bool }
     enum Health { case waiting, warming, good, slow, review, great, finished }
 
     var id = UUID()
@@ -177,18 +173,11 @@ struct Goal: Identifiable, Codable {
         return cal.component(.weekday, from: day) == 1 || daysBetween(day, interval.end) == 1
     }
 
-    /// 答え忘れた日(新しい順)。曜日を決めた目標は3日前まで、ほかは昨日だけ。それより前は聞かない。
+    /// 答え忘れた日(新しい順)。きのうとおとといだけ。それより前は聞かない。
     func forgotten(now: Date = .now) -> [Date] {
-        (1...(pace.days == nil ? 1 : 3))
+        (1...2)
             .map { cal.date(byAdding: .day, value: -$0, to: cal.startOfDay(for: now))! }
             .filter { asks(on: $0) }
-    }
-
-    /// 直近4週間でいちばん多い「できなかった理由」。
-    func topReason(now: Date = .now) -> Reason? {
-        let from = dayKey(window(now).start)
-        let reasons = logs.filter { $0.key >= from }.compactMap(\.value.reason)
-        return Dictionary(grouping: reasons, by: { $0 }).max { $0.value.count < $1.value.count }?.key
     }
 
     /// 実際にできているペースに合わせた、少し軽い案。曜日を決めた目標は、よくできている曜日を残す。
