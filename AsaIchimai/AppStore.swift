@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 struct CardEntry: Codable {
     var cardID: Int
@@ -31,6 +32,8 @@ final class AppStore {
     private init() {
         #if DEBUG
         demo = ProcessInfo.processInfo.arguments.contains("-demo")
+        Shared.defaults.set(ProcessInfo.processInfo.arguments.contains("-widget-sample"), forKey: "sample")
+        WidgetCenter.shared.reloadAllTimelines()
         #else
         demo = false
         #endif
@@ -41,9 +44,25 @@ final class AppStore {
             settings.lightColor = UserDefaults.standard.string(forKey: "tint").flatMap(LightColor.init)
             return
         }
-        cards = load("entries.v1") ?? [:]
-        settings = load("settings.v1") ?? Settings()
-        goals = load("goals.v2") ?? Self.migrated(load("goals.v1") ?? [])
+        Shared.migrate()
+        cards = Shared.load("entries.v1") ?? [:]
+        settings = Shared.load("settings.v1") ?? Settings()
+        if let saved: [Goal] = Shared.load("goals.v2") {
+            goals = saved
+        } else {
+            goals = Self.migrated(Shared.load("goals.v1") ?? [])
+            if !goals.isEmpty { save("goals.v2", goals) }
+        }
+    }
+
+    /// ウィジェットで答えた分を読み込む。書きかえる前にも呼び、互いの記録を消さない。
+    func reload() {
+        guard !demo, let saved: [Goal] = Shared.load("goals.v2") else { return }
+        goals = saved
+    }
+
+    func reschedule() {
+        Reminder.reschedule(goals, .init(notify: settings.notify, hour: settings.hour, minute: settings.minute))
     }
 
     // MARK: 目標
@@ -62,7 +81,7 @@ final class AppStore {
         return counted.isEmpty ? 0 : counted.map(\.yearRate).reduce(0, +) / Double(counted.count)
     }
 
-    func add(_ new: [Goal]) { goals += new; goalsChanged() }
+    func add(_ new: [Goal]) { reload(); goals += new; goalsChanged() }
 
     func answer(_ id: Goal.ID, done: Bool, key: String = dayKey(.now)) {
         update(id) { $0.logs[key] = Goal.Log(done: done) }
@@ -76,6 +95,7 @@ final class AppStore {
     func undo(_ id: Goal.ID, key: String = dayKey(.now)) { update(id) { $0.logs[key] = nil } }
 
     func startToday() {
+        reload()
         let today = cal.startOfDay(for: .now)
         for i in goals.indices where goals[i].start > today { goals[i].segments[0].start = today }
         goalsChanged()
@@ -128,6 +148,7 @@ final class AppStore {
     func letGo(_ id: Goal.ID) { update(id) { $0.endedOn = .now } }
 
     private func update(_ id: Goal.ID, _ change: (inout Goal) -> Void) {
+        reload()
         guard let i = goals.firstIndex(where: { $0.id == id }) else { return }
         change(&goals[i])
         goalsChanged()
@@ -135,7 +156,7 @@ final class AppStore {
 
     private func goalsChanged() {
         save("goals.v2", goals)
-        Reminder.reschedule(self)
+        reschedule()
     }
 
     /// その日の回答のうち、できた割合。回答がなければ nil。
@@ -209,11 +230,8 @@ final class AppStore {
 
     private func save(_ key: String, _ value: some Encodable) {
         guard !demo else { return }
-        UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: key)
-    }
-
-    private func load<T: Decodable>(_ key: String) -> T? {
-        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+        Shared.save(key, value)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private struct OldGoal: Codable {

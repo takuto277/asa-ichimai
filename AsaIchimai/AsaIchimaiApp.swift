@@ -13,7 +13,7 @@ struct AsaIchimaiApp: App {
                 .preferredColorScheme(.dark)
                 .tint(.coral)
         }
-        .onChange(of: phase) { _, new in if new == .active { Reminder.reschedule(store) } }
+        .onChange(of: phase) { _, new in if new == .active { store.reload(); store.reschedule() } }
     }
 }
 

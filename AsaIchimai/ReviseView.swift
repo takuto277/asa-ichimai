@@ -140,7 +140,7 @@ struct SettingsView: View {
                                 var new = store.settings
                                 (new.hour, new.minute) = ($0 / 60, $0 % 60)
                                 store.settings = new
-                                Reminder.reschedule(store)
+                                store.reschedule()
                             }))
                     }
                 } footer: {
@@ -159,7 +159,7 @@ struct SettingsView: View {
             let allowed = on ? await Reminder.requestPermission() : false
             denied = on && !allowed
             store.settings.notify = allowed
-            Reminder.reschedule(store)
+            store.reschedule()
         }
     }
 }

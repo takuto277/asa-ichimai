@@ -1,4 +1,4 @@
-import UIKit
+import Foundation
 import UserNotifications
 
 /// 「やった？」の通知。長押しすると、アプリを開かずに答えられる。
@@ -18,19 +18,20 @@ enum Reminder {
     }
 
     /// iOSが予約できるのは64件まで。近い日から順に、60件か4週間分まで入れる。
-    @MainActor static func reschedule(_ store: AppStore) {
+    static func reschedule(_ goals: [Goal], _ settings: Shared.Basics) {
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
         // アプリ内で答えた分の通知は、通知センターからも消す
-        center.removeDeliveredNotifications(withIdentifiers: store.goals.flatMap { goal in
+        center.removeDeliveredNotifications(withIdentifiers: goals.flatMap { goal in
             goal.logs.keys.map { "\(goal.id)-\($0)" }
         })
-        guard store.settings.notify, !store.active.isEmpty else { return }
+        let active = goals.filter { $0.endedOn == nil && $0.end > .now }
+        guard settings.notify, !active.isEmpty else { return }
         var left = 60
         for offset in 0..<28 {
             let day = cal.date(byAdding: .day, value: offset, to: cal.startOfDay(for: .now))!
-            for goal in store.active where goal.asks(on: day) {
-                let time = store.time(of: goal)
+            for goal in active where goal.asks(on: day) {
+                let time = goal.time ?? settings.hour * 60 + settings.minute
                 var when = cal.dateComponents([.year, .month, .day], from: day)
                 when.hour = time / 60
                 when.minute = time % 60
@@ -48,28 +49,5 @@ enum Reminder {
                     trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
             }
         }
-    }
-}
-
-final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
-    func application(_ application: UIApplication,
-                     didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        UNUserNotificationCenter.current().delegate = self
-        Reminder.registerActions()
-        return true
-    }
-
-    func userNotificationCenter(_ center: UNUserNotificationCenter,
-                                willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
-    }
-
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let info = response.notification.request.content.userInfo
-        let action = response.actionIdentifier
-        guard ["DONE", "MISSED"].contains(action),
-              let id = (info["goal"] as? String).flatMap(UUID.init(uuidString:)),
-              let day = info["day"] as? String else { return }
-        await MainActor.run { AppStore.shared.answer(id, done: action == "DONE", key: day) }
     }
 }
