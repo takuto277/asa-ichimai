@@ -13,14 +13,9 @@ struct YearView: View {
     private var firstDay: Date { min(newYear(year), store.active.map(\.start).min() ?? newYear(year)) }
 
     var body: some View {
-        ScrollView {
+        NavigationStack {
+          ScrollView {
             VStack(spacing: 20) {
-                HStack {
-                    Text(verbatim: "\(year)年").font(.system(.largeTitle, design: .rounded, weight: .bold))
-                    Spacer()
-                    icon("gearshape.fill", "設定") { showingSettings = true }
-                    icon("plus", "目標を足す") { planning = true }
-                }
                 ZStack {
                     YearRings(first: firstDay, end: newYear(year + 1), paused: store.covered, score: store.dayScore)
                     VStack(spacing: 2) {
@@ -32,24 +27,29 @@ struct YearView: View {
                 .frame(height: 340)
                 ForEach(store.needsReview) { goal in reviewBanner(goal) }
                 ForEach(store.active) { goal in
-                    Button { selected = goal.id } label: { GoalRow(goal: goal) }.buttonStyle(Pressable())
+                    Button { selected = goal.id } label: { GoalRow(goal: goal) }.buttonStyle(.plain)
                 }
                 if !store.active.isEmpty { AdSlot() }
             }
             .padding()
+          }
+          .scrollIndicators(.hidden)
+          .foregroundStyle(.white)
+          .background {
+              Scenery(flowers: store.flowers, paused: store.covered).overlay(.black.opacity(0.28)).ignoresSafeArea()
+          }
+          .navigationTitle(Text(verbatim: "\(year)年"))
+          .toolbar {
+              Button("設定", systemImage: "gearshape") { showingSettings = true }.tint(.white)
+              Button("目標を足す", systemImage: "plus") { planning = true }.tint(.white)
+          }
         }
-        .scrollIndicators(.hidden)
         .sheet(isPresented: $planning) { PlanView() }
         .sheet(isPresented: $showingSettings) { SettingsView() }
         .sheet(item: Binding(get: { selected.map(Selected.init) }, set: { selected = $0?.id })) { ReviseView(id: $0.id) }
     }
 
     private struct Selected: Identifiable { var id: Goal.ID }
-
-    private func icon(_ name: String, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: name).font(.headline).frame(width: 44, height: 44).glass(22) }
-            .buttonStyle(Pressable()).accessibilityLabel(label)
-    }
 
     private func reviewBanner(_ goal: Goal) -> some View {
         Button { selected = goal.id } label: {
@@ -63,9 +63,9 @@ struct YearView: View {
                 Image(systemName: "chevron.right").font(.footnote.bold())
             }
             .padding(14)
-            .background(Color(red: 0.86, green: 0.36, blue: 0.5).opacity(0.75), in: .rect(cornerRadius: 24))
+            .glassEffect(.regular.tint(Color(red: 0.78, green: 0.1, blue: 0.22).opacity(0.7)).interactive(), in: .rect(cornerRadius: 24))
         }
-        .buttonStyle(Pressable())
+        .buttonStyle(.plain)
     }
 }
 
@@ -90,7 +90,7 @@ private struct GoalRow: View {
             Text(goal.health().label).font(.caption.bold())
                 .padding(.horizontal, 10).padding(.vertical, 6).background(.black.opacity(0.25), in: .capsule)
         }
-        .padding(16).glass()
+        .padding(16).glass(interactive: true)
         .onAppear { withAnimation(.spring(duration: 1.1).delay(0.2)) { shown = goal.yearRate } }
         .onChange(of: goal.yearRate) { _, new in withAnimation(.spring) { shown = new } }
     }

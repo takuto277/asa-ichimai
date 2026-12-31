@@ -21,6 +21,10 @@ enum Reminder {
     @MainActor static func reschedule(_ store: AppStore) {
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
+        // アプリ内で答えた分の通知は、通知センターからも消す
+        center.removeDeliveredNotifications(withIdentifiers: store.goals.flatMap { goal in
+            goal.logs.keys.map { "\(goal.id)-\($0)" }
+        })
         guard store.settings.notify, !store.active.isEmpty else { return }
         let days = min(60 / store.active.count, 21)
         for offset in 0..<days {

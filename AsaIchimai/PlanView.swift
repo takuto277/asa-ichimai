@@ -57,7 +57,7 @@ struct PlanView: View {
             HStack {
                 TextField("自分で書く", text: $custom, prompt: Text("自分で書く").foregroundStyle(.white.opacity(0.75)))
                     .submitLabel(.done).onSubmit(addCustom)
-                Button("足す", action: addCustom).fontWeight(.bold).frame(minWidth: 44, minHeight: 44).disabled(customTitle.isEmpty)
+                Button("足す", action: addCustom).fontWeight(.bold).frame(minWidth: 44, minHeight: 44).disabled(customTitle.isEmpty).opacity(customTitle.isEmpty ? 0.45 : 1)
             }
             .padding(.horizontal, 18).padding(.vertical, 6).glass(20)
             LazyVGrid(columns: [GridItem(), GridItem()], spacing: 12) {
@@ -78,13 +78,13 @@ struct PlanView: View {
                 Text(idea.emoji).font(.system(size: 34)).scaleEffect(on ? 1.2 : 1)
                 Text(idea.title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .frame(maxWidth: .infinity).frame(height: 96).glass(22)
+            .frame(maxWidth: .infinity).frame(height: 96).glass(22, interactive: true)
             .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(.white, lineWidth: on ? 3 : 0) }
             .overlay(alignment: .topTrailing) {
                 if on { Image(systemName: "checkmark.circle.fill").padding(10).transition(.scale) }
             }
         }
-        .buttonStyle(Pressable())
+        .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
@@ -103,7 +103,6 @@ struct PlanView: View {
                 if notify { TimeField() }
             }
             .tint(.coral)
-            .toggleStyle(RowSwitch())
             .padding(18).glass()
         }
         .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -113,10 +112,9 @@ struct PlanView: View {
         Button {
             if pacing { finish() } else { withAnimation(.spring(duration: 0.5)) { pacing = true } }
         } label: {
-            Text(pacing ? "この1年を始める" : "つぎへ（\(picked.count)）")
-                .frame(maxWidth: .infinity).primaryLabel()
+            Text(pacing ? "この1年を始める" : "つぎへ（\(picked.count)）").frame(maxWidth: .infinity)
         }
-        .buttonStyle(Pressable())
+        .mainButton()
         .padding(.horizontal).padding(.bottom, 8)
     }
 

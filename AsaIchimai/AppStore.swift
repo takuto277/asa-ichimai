@@ -9,6 +9,8 @@ struct Settings: Codable {
     var notify = false
     var hour = 21
     var minute = 0
+    /// 前の版の保存データに無いので、省略できる形にする。
+    var theme: Theme?
 }
 
 @MainActor @Observable

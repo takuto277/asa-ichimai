@@ -33,6 +33,8 @@ struct TodayView: View {
             footer
         }
         .padding()
+        .background { Scenery(flowers: store.flowers, paused: store.covered) }
+        .foregroundStyle(.white)
         .overlay { if burst != .distantPast { Petals(start: burst).ignoresSafeArea() } }
         .sensoryFeedback(.success, trigger: doneTick)
         .sheet(isPresented: $planning) { PlanView() }
@@ -53,24 +55,14 @@ struct TodayView: View {
     }
 
     private func answerButtons(_ goal: Goal) -> some View {
-        HStack(spacing: 44) {
-            round("xmark", "できなかった", .white.opacity(0.25)) { answer(goal, false) }
-            round("checkmark", "できた", Color(red: 1, green: 0.5, blue: 0.45)) { answer(goal, true) }
+        HStack(spacing: 14) {
+            Button { answer(goal, false) } label: { Label("できなかった", systemImage: "xmark").frame(maxWidth: .infinity) }
+                .buttonStyle(.glass(.regular.tint(.black.opacity(0.3)))).controlSize(.large).font(.headline)
+            Button { answer(goal, true) } label: { Label("できた", systemImage: "checkmark").frame(maxWidth: .infinity) }
+                .mainButton()
         }
+        .lineLimit(1).minimumScaleFactor(0.8)
         .padding(.top, 36)
-    }
-
-    private func round(_ icon: String, _ label: String, _ fill: Color, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                Image(systemName: icon).font(.title.bold())
-                    .frame(width: 72, height: 72).background(fill, in: .circle)
-                    .overlay { Circle().strokeBorder(.white.opacity(0.4)) }
-                Text(label).font(.footnote.weight(.semibold))
-                    .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.28), in: .capsule)
-            }
-        }
-        .buttonStyle(Pressable())
     }
 
     private func reasonPicker(_ id: Goal.ID, _ key: String) -> some View {
@@ -83,9 +75,9 @@ struct TodayView: View {
                         store.setReason(reason, goal: id, key: key)
                         close()
                     } label: {
-                        Text(reason.rawValue).fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 50).glass(16)
+                        Text(reason.rawValue).fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 34)
                     }
-                    .buttonStyle(Pressable())
+                    .buttonStyle(.bordered).tint(.white)
                 }
             }
             Button("答えずに進む", action: close).font(.footnote).frame(minHeight: 44)
@@ -107,7 +99,7 @@ struct TodayView: View {
                 primary("きょうから始める") { withAnimation { store.startToday() } }
             } else {
                 Text("きょうの報告は、おしまい").font(.system(.title2, design: .rounded, weight: .bold))
-                Text("この景色には、花が \(store.flowers) 本咲いています。").font(.subheadline)
+                Text("この空に、梅の花が \(store.flowers) 輪ふえました。").font(.subheadline)
             }
         }
         .multilineTextAlignment(.center)
@@ -115,23 +107,23 @@ struct TodayView: View {
     }
 
     private func primary(_ title: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(title).primaryLabel() }.buttonStyle(Pressable())
+        Button(title, action: action).mainButton()
     }
 
     private var footer: some View {
         HStack {
             Button { showingCard = true } label: {
                 Label(store.todayCard == nil ? "朝の一枚を引く" : "きょうの一枚", systemImage: "sun.max.fill")
-                    .font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44).glass(22)
+                    .font(.subheadline.weight(.semibold))
             }
             if store.lastAnswer != nil, missed == nil {
                 Button { withAnimation { store.undo() } } label: {
                     Label("ひとつ戻す", systemImage: "arrow.uturn.backward")
-                        .font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44).glass(22)
+                        .font(.subheadline.weight(.semibold))
                 }
             }
         }
-        .buttonStyle(Pressable())
+        .buttonStyle(.glass(.regular.tint(.black.opacity(0.25))))
     }
 
     private func answer(_ goal: Goal, _ done: Bool) {
@@ -145,29 +137,22 @@ struct TodayView: View {
     private func close() { withAnimation(.spring(duration: 0.4)) { missed = nil } }
 }
 
-extension View {
-    func primaryLabel() -> some View {
-        font(.headline).padding(.horizontal, 28).frame(minHeight: 54)
-            .background(LinearGradient(colors: [Color(red: 0.93, green: 0.40, blue: 0.42), Color(red: 0.86, green: 0.36, blue: 0.55)],
-                                       startPoint: .leading, endPoint: .trailing), in: .capsule)
-            .foregroundStyle(.white)
-    }
-}
-
 /// 右へ送ると「できた」、左へ送ると「できなかった」。
 private struct CheckCard: View {
     let goal: Goal
     let isTop: Bool
     let answer: (Bool) -> Void
     @State private var drag = CGSize.zero
+    private var tilt: Double { min(max(drag.width, -160), 160) }
 
     var body: some View {
         VStack(spacing: 14) {
             Text(goal.emoji).font(.system(size: 76))
-                .rotationEffect(.degrees(drag.width / 12))
+                .rotationEffect(.degrees(tilt / 9))
             Text(goal.title).font(.system(.title, design: .rounded, weight: .bold)).multilineTextAlignment(.center)
             Text("\(goal.pace.label)・これまで\(goal.doneCount)回").font(.subheadline).opacity(0.85)
         }
+        .opacity(isTop ? 1 : 0)
         .frame(maxWidth: .infinity).frame(height: 290)
         .glass(34)
         .overlay {
@@ -181,8 +166,7 @@ private struct CheckCard: View {
                 .offset(y: -110)
                 .accessibilityHidden(true)
         }
-        .rotationEffect(.degrees(drag.width / 22), anchor: .bottom)
-        .rotation3DEffect(.degrees(drag.width / 14), axis: (x: 0, y: 1, z: 0))
+        .rotationEffect(.degrees(tilt / 16), anchor: .bottom)
         .offset(x: drag.width, y: drag.height * 0.25)
         .gesture(DragGesture()
             .onChanged { drag = $0.translation }
@@ -214,15 +198,14 @@ struct MorningCardView: View {
                     .rotation3DEffect(.degrees(angle), axis: (x: 0.1, y: 1, z: 0), perspective: 0.5)
                 if let entry = store.todayCard {
                     if entry.done {
-                        Text("花がひとつ咲きました").font(.headline).frame(height: 54)
+                        Text("梅の花がひとつふえました").font(.headline).frame(height: 54)
                     } else {
-                        Button { withAnimation { store.completeCard() }; burst = .now } label: { Text("できた！").primaryLabel() }
+                        Button { withAnimation { store.completeCard() }; burst = .now } label: { Text("できた！").padding(.horizontal, 20) }.mainButton()
                     }
                 } else {
-                    Button(action: flip) { Text("めくる").primaryLabel() }
+                    Button(action: flip) { Text("めくる").padding(.horizontal, 20) }.mainButton()
                 }
             }
-            .buttonStyle(Pressable())
             if burst != .distantPast { Petals(start: burst) }
         }
         .foregroundStyle(.white)
