@@ -122,6 +122,9 @@ final class AppStore {
         goals.map(\.doneCount).reduce(0, +) + cards.values.filter(\.done).count
     }
 
+    /// 「梅の花」「桜」など、いまの景色で増えるものの名前。
+    var bloom: String { (settings.theme ?? .auto).current.theme.bloom }
+
     // MARK: 保存
 
     private func save(_ key: String, _ value: some Encodable) {

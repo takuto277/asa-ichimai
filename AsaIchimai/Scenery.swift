@@ -1,49 +1,91 @@
 import SwiftUI
 
-/// 背景のテーマ。「おまかせ」は時刻で切り替わる。
+/// 背景のテーマ。「おまかせ」は月と時刻で切り替わる。
 enum Theme: String, Codable, CaseIterable {
-    case auto = "おまかせ", dawn = "初日の出", night = "新年の夜"
+    case auto = "おまかせ", dawn = "初日の出", night = "新年の夜", sakura = "桜", summer = "夏", autumn = "紅葉"
 
-    var isNight: Bool {
+    /// 12〜2月は新年、3〜5月は桜、6〜8月は夏、9〜11月は紅葉。
+    static func automatic(month: Int, hour: Int) -> Theme {
+        switch month {
+        case 3...5: .sakura
+        case 6...8: .summer
+        case 9...11: .autumn
+        default: isDark(hour) ? .night : .dawn
+        }
+    }
+
+    static func isDark(_ hour: Int) -> Bool { !(5..<17).contains(hour) }
+
+    /// いま表示するテーマ。季節のテーマは、おまかせのときだけ夜に暗くする。
+    var current: (theme: Theme, dimmed: Bool) {
+        guard self == .auto else { return (self, false) }
+        var month = cal.component(.month, from: .now), hour = cal.component(.hour, from: .now)
+        #if DEBUG
+        // 画面確認用: `-month 4 -hour 21` で起動する
+        month = UserDefaults.standard.string(forKey: "month").flatMap(Int.init) ?? month
+        hour = UserDefaults.standard.string(forKey: "hour").flatMap(Int.init) ?? hour
+        #endif
+        let theme = Self.automatic(month: month, hour: hour)
+        return (theme, theme != .dawn && theme != .night && Self.isDark(hour))
+    }
+
+    var image: String {
         switch self {
-        case .auto: !(5..<17).contains(cal.component(.hour, from: .now))
-        case .dawn: false
-        case .night: true
+        case .auto, .dawn: "dawn"
+        case .night: "night"
+        case .sakura: "sakura"
+        case .summer: "summer"
+        case .autumn: "autumn"
+        }
+    }
+
+    /// できた回数だけ増えるもの。
+    var bloom: String {
+        switch self {
+        case .sakura: "桜"
+        case .summer: "朝顔"
+        case .autumn: "もみじ"
+        default: "梅の花"
         }
     }
 }
 
-/// 生成画像の景色に、光の粒と花びらを浮かべる。できた回数だけ梅の花が増える。
+/// 生成画像の景色に、光の粒と花びらを浮かべる。できた回数だけ季節の花や葉が増える。
 struct Scenery: View {
     var flowers: Int
     var paused = false
     @Environment(AppStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// アプリに戻ったときに、月と時刻を見直すために読む。
+    @Environment(\.scenePhase) private var phase
     @State private var drifting = false
 
     private static let red = Color(red: 0.93, green: 0.22, blue: 0.25)
     private static let gold = Color(red: 1, green: 0.86, blue: 0.5)
 
     var body: some View {
-        let night = (store.settings.theme ?? .auto).isNight
+        let _ = phase
+        let (theme, dimmed) = (store.settings.theme ?? .auto).current
+        let dark = theme == .night || dimmed
         Color.clear
             .overlay(alignment: .bottom) {
-                Image(night ? "night" : "dawn").resizable().scaledToFill()
+                Image(theme.image).resizable().scaledToFill()
                     .scaleEffect(drifting ? 1.09 : 1.02, anchor: .bottom)
-                    .id(night).transition(.opacity)
+                    .id(theme).transition(.opacity)
             }
+            .overlay { Color(red: 0.03, green: 0.05, blue: 0.2).opacity(dimmed ? 0.6 : 0) }
             .overlay {
                 TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || paused)) { timeline in
                     Canvas { context, size in
                         let t = timeline.date.timeIntervalSinceReferenceDate
-                        if night { stars(&context, size, t) }
-                        glows(&context, size, t, night)
-                        blossoms(&context, size, t)
+                        if dark { stars(&context, size, t) }
+                        glows(&context, size, t, dark)
+                        blossoms(&context, size, t, theme)
                     }
                 }
             }
             .clipped()
-            .animation(.easeInOut(duration: 0.8), value: night)
+            .animation(.easeInOut(duration: 0.8), value: theme)
             .ignoresSafeArea()
             .onAppear {
                 guard !reduceMotion else { return }
@@ -78,8 +120,8 @@ struct Scenery: View {
         }
     }
 
-    /// 舞い落ちる紅白の梅。はじめは6輪、できた回数だけ増えて最大40輪。
-    private func blossoms(_ c: inout GraphicsContext, _ size: CGSize, _ t: Double) {
+    /// 舞い落ちる季節の花や葉。はじめは6つ、できた回数だけ増えて最大40。
+    private func blossoms(_ c: inout GraphicsContext, _ size: CGSize, _ t: Double, _ theme: Theme) {
         for i in 0..<min(6 + flowers, 40) {
             let depth = noise(i + 300)
             let fall = (noise(i + 211) + t * (0.018 + 0.03 * depth)).truncatingRemainder(dividingBy: 1)
@@ -90,8 +132,64 @@ struct Scenery: View {
             f.rotate(by: .radians(t * (0.3 + depth * 0.5) + Double(i)))
             // 横幅を揺らして、ひらひら裏返るように見せる
             f.scaleBy(x: 0.45 + 0.55 * abs(cos(t * 0.9 + Double(i))), y: 1)
-            Self.plum(&f, 3 + depth * 4, i % 2 == 0 ? Self.red : .white)
+            let r = 3 + depth * 4
+            switch theme {
+            case .sakura:
+                if i % 3 == 0 { Self.plum(&f, r, Self.pink) } else { Self.petal(&f, r * 1.3) }
+            case .summer: Self.asagao(&f, r * 1.7, Self.blues[i % 3])
+            case .autumn: Self.maple(&f, r * 2.2, Self.reds[i % 4])
+            default: Self.plum(&f, r, i % 2 == 0 ? Self.red : .white)
+            }
         }
+    }
+
+    private static let pink = Color(red: 1, green: 0.8, blue: 0.87)
+    private static let blues = [Color(red: 0.36, green: 0.45, blue: 0.95), Color(red: 0.62, green: 0.42, blue: 0.9), Color(red: 0.95, green: 0.5, blue: 0.72)]
+    private static let reds = [Color(red: 0.96, green: 0.27, blue: 0.18), Color(red: 0.96, green: 0.47, blue: 0.13),
+                               Color(red: 0.98, green: 0.72, blue: 0.2), Color(red: 0.88, green: 0.2, blue: 0.22)]
+
+    /// 先が少し割れた、桜の花びら。
+    private static func petal(_ c: inout GraphicsContext, _ r: Double) {
+        var p = Path()
+        p.move(to: CGPoint(x: 0, y: r))
+        p.addQuadCurve(to: CGPoint(x: -r * 0.3, y: -r), control: CGPoint(x: -r * 1.2, y: -r * 0.1))
+        p.addLine(to: CGPoint(x: 0, y: -r * 0.65))
+        p.addLine(to: CGPoint(x: r * 0.3, y: -r))
+        p.addQuadCurve(to: CGPoint(x: 0, y: r), control: CGPoint(x: r * 1.2, y: -r * 0.1))
+        c.fill(p, with: .color(pink))
+    }
+
+    private static func asagao(_ c: inout GraphicsContext, _ r: Double, _ color: Color) {
+        c.fill(Path(ellipseIn: CGRect(x: -r, y: -r, width: r * 2, height: r * 2)),
+               with: .radialGradient(Gradient(stops: [.init(color: .white, location: 0.15), .init(color: color, location: 0.55), .init(color: color, location: 1)]),
+                                     center: .zero, startRadius: 0, endRadius: r))
+        var star = Path()
+        for i in 0..<5 {
+            let a = Double(i) / 5 * 2 * .pi
+            star.move(to: .zero)
+            star.addLine(to: CGPoint(x: cos(a) * r * 0.85, y: sin(a) * r * 0.85))
+        }
+        c.stroke(star, with: .color(.white.opacity(0.75)), lineWidth: r * 0.14)
+    }
+
+    /// 7つに裂けた、もみじの葉。
+    private static func maple(_ c: inout GraphicsContext, _ r: Double, _ color: Color) {
+        let tips = [0.5, 0.8, 0.95, 1.0, 0.95, 0.8, 0.5]
+        var leaf = Path()
+        leaf.move(to: CGPoint(x: 0, y: r * 0.22))
+        for (i, length) in tips.enumerated() {
+            let a = (-90 + Double(i - 3) * 42) * .pi / 180
+            leaf.addLine(to: CGPoint(x: cos(a) * r * length, y: sin(a) * r * length))
+            if i < 6 {
+                let b = a + 21 * .pi / 180
+                leaf.addLine(to: CGPoint(x: cos(b) * r * 0.36, y: sin(b) * r * 0.36))
+            }
+        }
+        leaf.closeSubpath()
+        c.fill(leaf, with: .color(color))
+        var stem = Path()
+        stem.move(to: CGPoint(x: 0, y: r * 0.15)); stem.addLine(to: CGPoint(x: r * 0.08, y: r * 0.8))
+        c.stroke(stem, with: .color(color), lineWidth: r * 0.09)
     }
 
     static func plum(_ c: inout GraphicsContext, _ r: Double, _ color: Color) {

@@ -84,7 +84,7 @@ struct ReviseView: View {
             .confirmationDialog("「\(goal.title)」を手放しますか？", isPresented: $confirming, titleVisibility: .visible) {
                 Button("手放す", role: .destructive) { store.letGo(id); dismiss() }
                 Button("やめる", role: .cancel) {}
-            } message: { Text("咲いた花は残ります。目標は元に戻せません。") }
+            } message: { Text("増えた花や葉は残ります。目標は元に戻せません。") }
     }
 
     private func plan(_ icon: String, _ title: String, _ note: String, _ action: @escaping () -> Void) -> some View {
@@ -115,7 +115,7 @@ struct SettingsView: View {
                     Picker("背景", selection: Binding(get: { store.settings.theme ?? .auto }, set: { store.settings.theme = $0 })) {
                         ForEach(Theme.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
-                } footer: { Text("「おまかせ」は、朝から夕方が初日の出、夜が新年の夜になります。") }
+                } footer: { Text("「おまかせ」は季節で変わります。12〜2月は新年、3〜5月は桜、6〜8月は夏、9〜11月は紅葉です。") }
                 Section {
                     Toggle("毎日「やった？」と通知する", isOn: Binding(get: { store.settings.notify }, set: change))
                     if store.settings.notify { TimeField() }

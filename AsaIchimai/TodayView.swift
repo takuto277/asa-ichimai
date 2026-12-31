@@ -99,7 +99,7 @@ struct TodayView: View {
                 primary("きょうから始める") { withAnimation { store.startToday() } }
             } else {
                 Text("きょうの報告は、おしまい").font(.system(.title2, design: .rounded, weight: .bold))
-                Text("この空に、梅の花が \(store.flowers) 輪ふえました。").font(.subheadline)
+                Text("この空に、\(store.bloom)が \(store.flowers) ふえました。").font(.subheadline)
             }
         }
         .multilineTextAlignment(.center)
@@ -198,7 +198,7 @@ struct MorningCardView: View {
                     .rotation3DEffect(.degrees(angle), axis: (x: 0.1, y: 1, z: 0), perspective: 0.5)
                 if let entry = store.todayCard {
                     if entry.done {
-                        Text("梅の花がひとつふえました").font(.headline).frame(height: 54)
+                        Text("\(store.bloom)がひとつふえました").font(.headline).frame(height: 54)
                     } else {
                         Button { withAnimation { store.completeCard() }; burst = .now } label: { Text("できた！").padding(.horizontal, 20) }.mainButton()
                     }
