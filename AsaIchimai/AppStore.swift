@@ -26,6 +26,8 @@ final class AppStore {
     private(set) var cards: [String: CardEntry] = [:]
     var settings = Settings() { didSet { save("settings.v1", settings) } }
     private let demo: Bool
+    /// 「写真」の光。選んでいなければ nil。
+    private(set) var photo: PhotoLight?
     /// シートが開いている間は true。裏の景色の動きを止めて軽くする。
     var covered = false
 
@@ -42,9 +44,19 @@ final class AppStore {
             // 画面確認用: `-light 木 -tint 金`
             settings.light = UserDefaults.standard.string(forKey: "light").flatMap(LightStyle.init)
             settings.lightColor = UserDefaults.standard.string(forKey: "tint").flatMap(LightColor.init)
+            // 画面確認用: `-photo 画像のパス -light 写真`
+            if let path = UserDefaults.standard.string(forKey: "photo"), let data = FileManager.default.contents(atPath: path) {
+                Task {
+                    guard let made = await PhotoLight.make(from: data) else { return }
+                    // シミュレータは顔をうまく読めないので、Macで拾った点があれば使う
+                    let spots = FileManager.default.contents(atPath: path + ".json").flatMap { try? JSONDecoder().decode([Spot].self, from: $0) }
+                    photo = spots.map { PhotoLight(image: made.image, spots: $0) } ?? made
+                }
+            }
             return
         }
         Shared.migrate()
+        photo = PhotoLight.load()
         cards = Shared.load("entries.v1") ?? [:]
         settings = Shared.load("settings.v1") ?? Settings()
         if let saved: [Goal] = Shared.load("goals.v2") {
@@ -201,6 +213,29 @@ final class AppStore {
         else { return nil }
         guard settings.reviewed != String(dayKey(month).prefix(7)), review(of: month).contains(where: { $0.done > 0 }) else { return nil }
         return month
+    }
+
+    // MARK: 写真の光
+
+    /// いま描ける光の形。写真を選んでいないあいだは、年輪にする。
+    var light: LightStyle {
+        let chosen = settings.light ?? .rings
+        return chosen == .photo && photo == nil ? .rings : chosen
+    }
+
+    /// 写真を光にする。うまく読めなければ false。
+    func setPhoto(_ data: Data) async -> Bool {
+        guard let made = await PhotoLight.make(from: data) else { return false }
+        if !demo {
+            do { try made.save() } catch { return false }
+        }
+        photo = made
+        return true
+    }
+
+    func removePhoto() {
+        photo = nil
+        if !demo { PhotoLight.remove() }
     }
 
     // MARK: 朝の一枚

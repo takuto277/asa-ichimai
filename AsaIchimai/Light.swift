@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 1年の光の形。1日が1つの光になる。
 enum LightStyle: String, Codable, CaseIterable {
-    case rings = "年輪", flower = "花", tree = "木", river = "天の川", ridges = "山なみ", japan = "日本列島"
+    case rings = "年輪", flower = "花", tree = "木", river = "天の川", ridges = "山なみ", japan = "日本列島", photo = "写真"
 
     var icon: String {
         switch self {
@@ -12,6 +12,7 @@ enum LightStyle: String, Codable, CaseIterable {
         case .river: "sparkles"
         case .ridges: "mountain.2"
         case .japan: "map"
+        case .photo: "photo"
         }
     }
 
@@ -45,6 +46,7 @@ struct YearLight: View {
     var tint: LightColor
     var first: Date
     var end: Date
+    var photo: PhotoLight?
     /// シートで隠れている間は止める。
     var active = true
     var score: (String) -> Double?
@@ -60,7 +62,8 @@ struct YearLight: View {
             today: Date.now < first ? -1 : daysBetween(first, .now),
             // 30日の目標は、1日を大きく描く
             month: days <= 31,
-            places: style == .japan ? Japan.places(days) : [])
+            places: style == .japan ? Japan.places(days) : style == .photo ? photo?.places(days) ?? [] : [],
+            photo: style == .photo ? photo : nil)
         TimelineView(.animation(minimumInterval: 1 / 24, paused: reduceMotion || !active)) { timeline in
             Canvas { context, size in
                 let t = reduceMotion ? 60 : timeline.date.timeIntervalSince(appeared)
@@ -80,11 +83,12 @@ struct LightPage: View {
     var first: Date
     var end: Date
     var rate: Double
+    var photo: PhotoLight?
     var active = true
     var score: (String) -> Double?
 
     var body: some View {
-        let art = YearLight(style: style, tint: tint, first: first, end: end, active: active, score: score)
+        let art = YearLight(style: style, tint: tint, first: first, end: end, photo: photo, active: active, score: score)
         let number = VStack(spacing: 2) {
             Text(rate, format: .percent.precision(.fractionLength(0)))
                 .font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
@@ -106,6 +110,7 @@ struct MonthLight: View {
     var style: LightStyle
     var tint: LightColor
     var month: Date
+    var photo: PhotoLight?
     var score: (String) -> Double?
 
     var body: some View {
@@ -116,7 +121,8 @@ struct MonthLight: View {
             scores: (0..<days).map { score(dayKey(cal.date(byAdding: .day, value: $0, to: interval.start)!)) },
             colors: (0..<days).map { tint.color(Double($0) / Double(days)) },
             today: interval.end <= .now ? days : daysBetween(interval.start, .now), month: true,
-            places: style == .japan ? Japan.places(days) : [])
+            places: style == .japan ? Japan.places(days) : style == .photo ? photo?.places(days) ?? [] : [],
+            photo: style == .photo ? photo : nil)
         Canvas { context, size in art.draw(context, size, 60) }
     }
 }
@@ -128,13 +134,18 @@ private struct LightArt {
     let today: Int
     /// 1か月だけを大きく描く。
     var month = false
-    /// 日本列島の、1日ごとの場所。
+    /// 日本列島と写真の、1日ごとの場所。
     var places: [CGPoint] = []
+    var photo: PhotoLight?
     private var days: Int { scores.count }
 
     func draw(_ context: GraphicsContext, _ size: CGSize, _ t: Double) {
         let u = min(t / 2.2, 1)
         let shown = Int(Double(days) * (1 - pow(1 - u, 2)))
+        if style == .photo {
+            guard places.count == days else { return }
+            picture(context, size, u)
+        }
         if month, style == .flower { return petals(context, size) }
         if style == .ridges { return ridges(context, size, t, shown) }
         if style == .tree { branches(context, size, t, u) }
@@ -211,13 +222,16 @@ private struct LightArt {
             return .zero
         case .japan:
             return places[i].applying(Japan.fit(size))
+        case .photo:
+            let box = frame(size)
+            return CGPoint(x: box.minX + places[i].x * box.width, y: box.minY + places[i].y * box.height)
         }
     }
 
     // MARK: つなぐ糸
 
     private func threads(_ c: GraphicsContext, _ points: [CGPoint]) {
-        guard style != .tree, style != .japan else { return }
+        guard ![.tree, .japan, .photo].contains(style) else { return }
         // 天の川は、近い日どうしを星座のように結ぶ
         let reach = style == .river ? (month ? 31 : 2) : 1
         var last: Int?
@@ -268,6 +282,23 @@ private struct LightArt {
             c.stroke(p.trimmedPath(from: 0, to: min(max(grow * 2 - Double(k) / 12, 0.001), 1)),
                      with: .color(bark.opacity(0.2 + 0.6 * filled)), style: .init(lineWidth: 1.4 + 1.6 * filled, lineCap: .round))
         }
+    }
+
+    // MARK: 写真
+
+    private func frame(_ size: CGSize) -> CGRect {
+        guard let a = photo?.aspect else { return CGRect(origin: .zero, size: size) }
+        let w = min(size.width, size.height * a), h = w / a
+        return CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h)
+    }
+
+    private func picture(_ context: GraphicsContext, _ size: CGSize, _ grow: Double) {
+        guard let photo else { return }
+        var c = context
+        let box = frame(size)
+        c.opacity = grow
+        c.clip(to: Path(roundedRect: box, cornerRadius: 22))
+        c.draw(Image(uiImage: photo.image), in: box)
     }
 
     // MARK: 日本列島

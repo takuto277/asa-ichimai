@@ -1,8 +1,12 @@
+import PhotosUI
 import SwiftUI
 
 struct YearView: View {
     @Environment(AppStore.self) private var store
     @State private var planning = false
+    @State private var picked: PhotosPickerItem?
+    @State private var reading = false
+    @State private var unreadable = false
     @State private var showingSettings = false
     @State private var selected: Goal.ID? = {
         #if DEBUG
@@ -88,7 +92,7 @@ struct YearView: View {
     /// 1年の光。左右に送るか、下のメニューで形と色を選ぶ。
     private var lights: some View {
         VStack(spacing: 10) {
-            page(light.wrappedValue)
+            shape
                 .id(light.wrappedValue)
                 .transition(.scale(scale: 0.92).combined(with: .opacity))
                 .frame(height: 400)
@@ -116,6 +120,50 @@ struct YearView: View {
             }
             .buttonStyle(.glass(.regular.tint(.black.opacity(0.25))))
             .accessibilityLabel("光の形と色")
+            if light.wrappedValue == .photo, store.photo != nil { photoMenu }
+        }
+    }
+
+    @ViewBuilder private var shape: some View {
+        if light.wrappedValue == .photo, store.photo == nil {
+            VStack(spacing: 16) {
+                if reading {
+                    ProgressView().controlSize(.large).tint(.white)
+                    Text("写真から光の場所を探しています")
+                } else {
+                    Image(systemName: "person.crop.rectangle").font(.system(size: 54, weight: .light))
+                    Text("好きな写真を選ぶと、輪郭や目に\n1日ずつ光がともります。").multilineTextAlignment(.center)
+                    PhotosPicker("写真を選ぶ", selection: $picked, matching: .images).mainButton()
+                    Text("写真は、このiPhoneの中だけで使います。").font(.caption).opacity(0.85)
+                    if unreadable { Text("この写真は使えませんでした。ほかの写真をお試しください。").font(.footnote) }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onChange(of: picked) { read() }
+        } else {
+            page(light.wrappedValue)
+        }
+    }
+
+    private var photoMenu: some View {
+        HStack(spacing: 10) {
+            PhotosPicker(selection: $picked, matching: .images) { Text(reading ? "読み込み中…" : "写真を変える") }.disabled(reading)
+            Button("写真を外す") { withAnimation { store.removePhoto() } }
+        }
+        .font(.footnote.weight(.semibold))
+        .buttonStyle(.glass(.regular.tint(.black.opacity(0.25))))
+        .onChange(of: picked) { read() }
+    }
+
+    private func read() {
+        guard let item = picked else { return }
+        picked = nil
+        reading = true
+        unreadable = false
+        Task {
+            let data = try? await item.loadTransferable(type: Data.self)
+            let ok = if let data { await store.setPhoto(data) } else { false }
+            withAnimation { (reading, unreadable) = (false, !ok) }
         }
     }
 
@@ -126,7 +174,7 @@ struct YearView: View {
 
     private func page(_ style: LightStyle) -> some View {
         LightPage(style: style, tint: tint.wrappedValue, first: firstDay, end: newYear(year + 1),
-                  rate: store.yearRate, active: !store.covered, score: store.dayScore)
+                  rate: store.yearRate, photo: store.photo, active: !store.covered, score: store.dayScore)
     }
 
     private struct Selected: Identifiable { var id: Goal.ID }

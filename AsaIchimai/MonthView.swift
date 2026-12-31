@@ -12,7 +12,7 @@ struct MonthView: View {
 
     private enum Saved { case done, denied, failed }
     private var months: [Date] { store.reviewMonths }
-    private var style: LightStyle { store.settings.light ?? .rings }
+    private var style: LightStyle { store.light }
     private var title: String { month.formatted(.dateTime.year().month().locale(cal.locale!)) }
 
     var body: some View {
@@ -57,6 +57,7 @@ struct MonthView: View {
         .onAppear { store.covered = true; render(); store.markReviewed(month) }
         .onDisappear { store.covered = false }
         .onChange(of: showNames) { render() }
+        .onChange(of: store.photo?.image) { render() }
         .onChange(of: month) { render(); store.markReviewed(month) }
     }
 
@@ -73,7 +74,7 @@ struct MonthView: View {
     private func render() {
         let renderer = ImageRenderer(content: MonthCard(
             title: title, theme: (store.settings.theme ?? .auto).forMonth(month), style: style, tint: store.settings.lightColor ?? .seasons,
-            month: month, items: store.review(of: month), showNames: showNames, score: store.dayScore))
+            month: month, items: store.review(of: month), showNames: showNames, photo: store.photo, score: store.dayScore))
         renderer.scale = 3
         renderer.isOpaque = true
         saved = nil
@@ -106,6 +107,7 @@ private struct MonthCard: View {
     let month: Date
     let items: [(goal: Goal, done: Int, target: Int)]
     let showNames: Bool
+    let photo: PhotoLight?
     let score: (String) -> Double?
 
     private var rate: Double {
@@ -117,6 +119,8 @@ private struct MonthCard: View {
             Text("\(title)のふりかえり").font(.system(size: 17, weight: .bold, design: .rounded))
             if style == .japan {
                 ZStack(alignment: .topLeading) { light; number.padding(.top, 24) }.frame(height: 232)
+            } else if style == .photo {
+                HStack(spacing: 16) { number; light }.frame(height: 232)
             } else if style.hollow {
                 ZStack { light; number }.frame(height: 232)
             } else {
@@ -142,7 +146,7 @@ private struct MonthCard: View {
         .environment(\.dynamicTypeSize, .large)
     }
 
-    private var light: some View { MonthLight(style: style, tint: tint, month: month, score: score) }
+    private var light: some View { MonthLight(style: style, tint: tint, month: month, photo: photo, score: score) }
 
     private var number: some View {
         VStack(spacing: 0) {
