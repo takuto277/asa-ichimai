@@ -26,7 +26,7 @@ final class AppStore {
         didSet {
             guard !demo else { return }
             if settingsReadIssue { storageWarning = true }
-            else if settingsLoaded { save("settings.v1", settings) }
+            else if settingsLoaded { saveSettings() }
         }
     }
     private var settingsLoaded = false
@@ -35,6 +35,7 @@ final class AppStore {
     var storageWarning = false
     /// 見本を見せているあいだは true。何も保存せず、通知の予約も変えない。
     private var demo: Bool
+    var isDemo: Bool { demo }
     #if DEBUG
     /// 見本モード。設定の「開発用」から入る。nil に戻すと、本当の記録を読み直す。
     var sample: Sample? {
@@ -166,7 +167,7 @@ final class AppStore {
 
     func reschedule() {
         guard !demo, !goalReadIssue, !settingsReadIssue else { return }
-        Reminder.reschedule(goals, .init(notify: settings.notify, hour: settings.hour, minute: settings.minute))
+        Task { await Reminder.reschedule() }
     }
 
     // MARK: 目標
@@ -214,9 +215,10 @@ final class AppStore {
     }
 
     @discardableResult
-    func answer(_ id: Goal.ID, done: Bool, key: String = dayKey(.now)) -> Bool {
+    func answer(_ id: Goal.ID, done: Bool, key: String = dayKey(.now), expectedRevision: String? = nil) -> Bool {
         editGoals { goals in
-            guard let i = goals.firstIndex(where: { $0.id == id }), goals[i].canAnswer(key) else { return false }
+            guard let i = goals.firstIndex(where: { $0.id == id }), goals[i].canAnswer(key),
+                  expectedRevision == nil || goals[i].answerRevision == expectedRevision else { return false }
             goals[i].logs[key] = Goal.Log(done: done)
             return true
         }
@@ -403,10 +405,15 @@ final class AppStore {
 
     // MARK: 保存
 
-    private func save(_ key: String, _ value: some Encodable) {
+    private func saveSettings() {
         guard !demo else { return }
-        Shared.save(key, value)
-        WidgetCenter.shared.reloadAllTimelines()
+        do {
+            try Shared.saveSettings(settings)
+            WidgetCenter.shared.reloadAllTimelines()
+        } catch {
+            settingsReadIssue = true
+            storageWarning = true
+        }
     }
 
     private struct OldGoal: Codable {

@@ -73,7 +73,7 @@
 |---|---|
 | `Goal.swift` | 目標の形と、回数・達成率・状態の計算。判定の決まりはここ |
 | `Shared.swift` | App Group への保存と、ウィジェットの「できた」 |
-| `GoalStorage.swift` | 目標のJSONを排他・原子的に保存、旧版移行と古い回答の検証 |
+| `GoalStorage.swift` | 目標と設定のJSONを排他・原子的に保存、旧版移行、古い回答の検証と通知の再調整 |
 | `Reminder.swift` | 「やった？」の通知の予約 |
 | `Theme.swift` | 季節の切り替え |
 | `Buddy.swift` | キャラの種類と育つ段階 |

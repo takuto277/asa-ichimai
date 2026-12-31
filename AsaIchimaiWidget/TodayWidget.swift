@@ -114,7 +114,7 @@ struct TodayWidgetView: View {
 
     private func row(_ goal: Goal) -> some View {
         let key = dayKey(entry.date), log = goal.logs[key], small = family == .systemSmall
-        return Button(intent: AnswerIntent(goal: goal.id, day: key, shown: goal.logState(key))) {
+        return Button(intent: AnswerIntent(goal: goal.id, day: key, shown: goal.logState(key), revision: goal.answerRevision)) {
             HStack(spacing: small ? 6 : 10) {
                 GoalIcon(emoji: goal.emoji, size: small ? 16 : 19)
                 Text(goal.title).font(small ? .footnote : .subheadline).fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.8)

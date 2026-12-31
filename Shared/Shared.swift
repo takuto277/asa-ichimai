@@ -22,16 +22,32 @@ enum Shared {
     }
 
     static func read<T: Decodable>(_ key: String) throws -> T? {
-        guard let bytes = try data(key) else { return nil }
+        let bytes: Data?
+        if key == "settings.v1" {
+            bytes = try storage().loadSettings(legacy: { try data(key) },
+                                               validate: { _ = try JSONDecoder().decode(T.self, from: $0) })
+        } else { bytes = try data(key) }
+        guard let bytes else { return nil }
         return try JSONDecoder().decode(T.self, from: bytes)
     }
 
     static func load<T: Decodable>(_ key: String) -> T? { try? read(key) }
 
-    static func save(_ key: String, _ value: some Encodable) {
-        // 目標は排他付きの updateGoals でしか書き換えない。
-        guard key != "goals.v2", let bytes = try? JSONEncoder().encode(value) else { return }
-        defaults.set(bytes, forKey: key)
+    static func saveSettings<T: Codable>(_ value: T) throws {
+        let bytes = try JSONEncoder().encode(value)
+        try storage().saveSettings(bytes, legacy: { try data("settings.v1") },
+                                   validate: { _ = try JSONDecoder().decode(T.self, from: $0) },
+                                   mirror: { defaults.set($0, forKey: "settings.v1") })
+    }
+
+    static func reconcileNotifications(_ apply: ([Goal], Basics) async throws -> Void) async throws {
+        try await storage().reconcile(legacyGoals: { try data("goals.v2") },
+                                      legacySettings: { try data("settings.v1") },
+                                      validateSettings: { _ = try JSONDecoder().decode(Basics.self, from: $0) }) { state in
+            // 初期設定にするのはキーが無いときだけ。読めない場合は通知を変更しない。
+            let basics = try state.settingsBytes.map { try JSONDecoder().decode(Basics.self, from: $0) } ?? Basics()
+            try await apply(state.goals, basics)
+        }
     }
 
     private static func storage() throws -> GoalStorage {
@@ -68,25 +84,25 @@ struct AnswerIntent: AppIntent {
     @Parameter(title: "日付") var day: String
     /// 表示されたときの回答と、実際の回答が違えば何も書き換えない。
     @Parameter(title: "表示時の状態") var shown: String?
+    @Parameter(title: "表示時の目標") var revision: String?
 
     init() {}
-    init(goal: UUID, day: String, shown: String) {
-        self.goal = goal.uuidString; self.day = day; self.shown = shown
+    init(goal: UUID, day: String, shown: String, revision: String?) {
+        self.goal = goal.uuidString; self.day = day; self.shown = shown; self.revision = revision
     }
 
     func perform() async throws -> some IntentResult {
-        guard let shown else { return .result() }
+        guard let shown, let revision else { return .result() }
         var changed = false
-        let goals = try Shared.updateGoals { goals in
+        _ = try Shared.updateGoals { goals in
             guard let i = goals.firstIndex(where: { $0.id.uuidString == goal }),
-                  goals[i].applyWidgetAnswer(day, shown: shown) else { return false }
+                  goals[i].applyWidgetAnswer(day, shown: shown, revision: revision) else { return false }
             changed = true
             return true
         }
         if changed {
-            Reminder.reschedule(goals, Shared.load("settings.v1") ?? Shared.Basics())
-            // 通知の予約が届いてから終わる
-            _ = await UNUserNotificationCenter.current().pendingNotificationRequests()
+            // 最新の共有記録を読み直し、予約の再調整が済んでから終わる。
+            await Reminder.reschedule()
         }
         return .result()
     }
