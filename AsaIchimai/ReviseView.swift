@@ -55,12 +55,12 @@ struct ReviseView: View {
             if goal.topReason() == .forgot {
                 VStack(alignment: .leading) {
                     Label("思い出しやすい時刻に変える", systemImage: "bell.fill").font(.headline)
-                    TimeField()
+                    timeField(goal)
                 }
                 .padding(18).glass()
             }
             if let lighter = goal.lighterPace() {
-                plan("leaf.fill", "\(lighter.label)に減らす", "実際にできているペースに合わせます") { store.revise(id, pace: lighter) }
+                plan("leaf.fill", "\(lighter.label)に減らす", lighter.days == nil ? "実際にできているペースに合わせます" : "よくできている曜日を残します") { store.revise(id, pace: lighter) }
             }
             if !goal.title.hasSuffix("（1分だけ）") {
                 plan("sparkle", "「1分だけ」にする", "回数はそのまま、始めるハードルを下げます") {
@@ -72,6 +72,7 @@ struct ReviseView: View {
         VStack(alignment: .leading, spacing: 12) {
             Label("自分で決める", systemImage: "slider.horizontal.3").font(.headline)
             PacePicker(pace: Binding(get: { custom ?? goal.pace }, set: { custom = $0 }))
+            if store.settings.notify { timeField(goal) }
             if let custom, custom != goal.pace {
                 Button("このペースにする") { store.revise(id, pace: custom); dismiss() }.fontWeight(.bold).frame(minHeight: 44)
             }
@@ -85,6 +86,10 @@ struct ReviseView: View {
                 Button("手放す", role: .destructive) { store.letGo(id); dismiss() }
                 Button("やめる", role: .cancel) {}
             } message: { Text("増えた花や葉は残ります。目標は元に戻せません。") }
+    }
+
+    private func timeField(_ goal: Goal) -> some View {
+        TimeField(time: Binding(get: { store.time(of: goal) }, set: { store.setTime(id, $0) }))
     }
 
     private func plan(_ icon: String, _ title: String, _ note: String, _ action: @escaping () -> Void) -> some View {
@@ -117,11 +122,20 @@ struct SettingsView: View {
                     }
                 } footer: { Text("「おまかせ」は季節で変わります。12〜2月は新年、3〜5月は桜、6〜8月は夏、9〜11月は紅葉です。") }
                 Section {
-                    Toggle("毎日「やった？」と通知する", isOn: Binding(get: { store.settings.notify }, set: change))
-                    if store.settings.notify { TimeField() }
+                    Toggle("「やった？」と通知する", isOn: Binding(get: { store.settings.notify }, set: change))
+                    if store.settings.notify {
+                        TimeField(title: "いつもの時刻", time: Binding(
+                            get: { store.settings.hour * 60 + store.settings.minute },
+                            set: {
+                                var new = store.settings
+                                (new.hour, new.minute) = ($0 / 60, $0 % 60)
+                                store.settings = new
+                                Reminder.reschedule(store)
+                            }))
+                    }
                 } footer: {
                     Text(denied ? "iPhoneの設定アプリで、このアプリの通知を許可してください。"
-                                : "通知を長押しすると、アプリを開かずに答えられます。その週の分が終わった目標は聞きません。")
+                                : "通知を長押しすると、アプリを開かずに答えられます。時刻は目標ごとにも決められます。「1年」で目標を開いてください。")
                 }
             }
             .tint(.coral)

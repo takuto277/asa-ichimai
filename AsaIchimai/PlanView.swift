@@ -7,6 +7,7 @@ struct PlanView: View {
         var emoji: String
         var title: String
         var pace: Pace
+        var time: Int?
     }
 
     private static let ideas: [Draft] = [
@@ -23,6 +24,7 @@ struct PlanView: View {
     @State private var pacing = false
     @State private var fromToday = cal.component(.month, from: .now) != 12
     @State private var notify = true
+    @State private var finishing = false
 
     private var today: Date { cal.startOfDay(for: .now) }
     private var isDecember: Bool { cal.component(.month, from: .now) == 12 }
@@ -94,13 +96,15 @@ struct PlanView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("\(draft.emoji) \(draft.title)").font(.headline)
                     PacePicker(pace: $draft.pace)
+                    if notify {
+                        TimeField(time: Binding(get: { draft.time ?? store.settings.hour * 60 + store.settings.minute }, set: { draft.time = $0 }))
+                    }
                 }
                 .padding(18).glass()
             }
             VStack(spacing: 6) {
                 if isDecember { Toggle("元日を待たず、きょうから始める", isOn: $fromToday).frame(minHeight: 44) }
-                Toggle("毎日「やった？」と通知する", isOn: $notify).frame(minHeight: 44)
-                if notify { TimeField() }
+                Toggle("「やった？」と通知する", isOn: $notify.animation()).frame(minHeight: 44)
             }
             .tint(.coral)
             .padding(18).glass()
@@ -127,9 +131,12 @@ struct PlanView: View {
     }
 
     private func finish() {
+        // 通知の許可を待つ間にもう一度押されても、二重に登録しない。
+        guard !finishing else { return }
+        finishing = true
         let jan1 = cal.date(from: DateComponents(year: year, month: 1, day: 1))!
         let start = fromToday ? today : jan1
-        let goals = picked.map { Goal(year: year, title: $0.title, emoji: $0.emoji, segments: [.init(start: start, pace: $0.pace)]) }
+        let goals = picked.map { Goal(year: year, title: $0.title, emoji: $0.emoji, segments: [.init(start: start, pace: $0.pace)], time: $0.time) }
         Task {
             if notify { store.settings.notify = await Reminder.requestPermission() }
             store.add(goals)
@@ -142,33 +149,73 @@ struct PacePicker: View {
     @Binding var pace: Pace
 
     var body: some View {
-        HStack {
-            Picker("期間", selection: $pace.period) {
-                Text("週").tag(Pace.Period.week)
-                Text("月").tag(Pace.Period.month)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Picker("期間", selection: Binding(get: { pace.period }, set: { new in
+                    var next = Pace(times: pace.times, period: new)
+                    next.times = min(next.times, next.limit)
+                    pace = next
+                })) {
+                    Text("週").tag(Pace.Period.week)
+                    Text("月").tag(Pace.Period.month)
+                }
+                .pickerStyle(.segmented).frame(width: 110)
+                Spacer()
+                Text(pace.label).font(.system(.title3, design: .rounded, weight: .bold)).contentTransition(.numericText())
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                if pace.days == nil {
+                    Stepper("回数", value: $pace.times.animation(), in: 1...pace.limit).labelsHidden()
+                }
             }
-            .pickerStyle(.segmented).frame(width: 110)
-            .onChange(of: pace.period) { pace.times = min(pace.times, pace.limit) }
-            Spacer()
-            Text(pace.label).font(.system(.title3, design: .rounded, weight: .bold)).contentTransition(.numericText())
-            Stepper("回数", value: $pace.times.animation(), in: 1...pace.limit).labelsHidden()
+            if pace.period == .week {
+                HStack(spacing: 4) {
+                    ForEach(Pace.weekdays, id: \.id) { day in
+                        Toggle(isOn: isOn(day.id)) { Text(day.name) }
+                            .accessibilityLabel("\(day.name)曜日")
+                    }
+                }
+                .toggleStyle(DayToggle())
+                Text(pace.days == nil ? "曜日を選ぶと、その日だけ聞きます。選ばなければ、どの日でもOK。" : "選んだ曜日だけ「やった？」と聞きます。")
+                    .font(.caption).opacity(0.85)
+            }
         }
+    }
+
+    private func isOn(_ day: Int) -> Binding<Bool> {
+        Binding(get: { pace.days?.contains(day) ?? false }, set: { on in
+            var days = Set(pace.days ?? [])
+            if on { days.insert(day) } else { days.remove(day) }
+            withAnimation(.snappy) { pace = Pace(days: days) }
+        })
     }
 }
 
+/// 曜日の丸いボタン。選ぶ前も、押せると分かるように枠を付ける。
+private struct DayToggle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            configuration.label.font(.subheadline.bold())
+                .foregroundStyle(configuration.isOn ? Color(red: 0.75, green: 0.12, blue: 0.2) : .white)
+                .frame(maxWidth: .infinity).frame(height: 44)
+                .background(.white.opacity(configuration.isOn ? 1 : 0.12), in: .circle)
+                .overlay { Circle().strokeBorder(.white.opacity(0.5)) }
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+    }
+}
+
+/// 時刻の入力。0時からの分で扱う。
 struct TimeField: View {
-    @Environment(AppStore.self) private var store
+    var title = "通知の時刻"
+    @Binding var time: Int
 
     var body: some View {
-        DatePicker("通知の時刻", selection: Binding(
-            get: { cal.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: store.settings.hour, minute: store.settings.minute))! },
-            set: {
-                var new = store.settings
-                new.hour = cal.component(.hour, from: $0)
-                new.minute = cal.component(.minute, from: $0)
-                store.settings = new
-                Reminder.reschedule(store)
-            }), displayedComponents: .hourAndMinute)
+        DatePicker(title, selection: Binding(
+            get: { cal.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: time / 60, minute: time % 60))! },
+            set: { time = cal.component(.hour, from: $0) * 60 + cal.component(.minute, from: $0) }),
+            displayedComponents: .hourAndMinute)
             .frame(minHeight: 44)
     }
 }

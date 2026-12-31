@@ -83,6 +83,11 @@ final class AppStore {
         }
     }
 
+    func setTime(_ id: Goal.ID, _ time: Int) { update(id) { $0.time = time } }
+
+    /// その目標の通知の時刻(0時からの分)。
+    func time(of goal: Goal) -> Int { goal.time ?? settings.hour * 60 + settings.minute }
+
     func letGo(_ id: Goal.ID) { update(id) { $0.endedOn = .now } }
 
     private func update(_ id: Goal.ID, _ change: (inout Goal) -> Void) {

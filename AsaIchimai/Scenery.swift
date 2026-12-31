@@ -39,6 +39,16 @@ enum Theme: String, Codable, CaseIterable {
         }
     }
 
+    /// めばえの衣装。新年は紅白の紐と鈴。
+    var mascot: String {
+        switch self {
+        case .sakura: "mebae-sakura"
+        case .summer: "mebae-summer"
+        case .autumn: "mebae-autumn"
+        default: "mebae"
+        }
+    }
+
     /// できた回数だけ増えるもの。
     var bloom: String {
         switch self {

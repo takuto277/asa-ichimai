@@ -21,8 +21,41 @@ struct Pace: Codable, Hashable {
     enum Period: String, Codable, CaseIterable { case week, month }
     var times: Int
     var period: Period
+    /// 決めた曜日(1が日曜)。nil なら、週のどの日でもよい。前の版の保存データには無い。
+    private(set) var days: [Int]?
 
-    var label: String { period == .week ? (times == 7 ? "毎日" : "週\(times)回") : "月\(times)回" }
+    /// 月曜はじまりの並び。
+    static let weekdays: [(id: Int, name: String)] = [(2, "月"), (3, "火"), (4, "水"), (5, "木"), (6, "金"), (7, "土"), (1, "日")]
+
+    init(times: Int, period: Period) { self.times = times; self.period = period }
+
+    /// 曜日を決めたペース。回数は曜日の数になる。
+    init(days: Set<Int>) {
+        self.init(times: max(days.count, 1), period: .week)
+        self.days = days.isEmpty ? nil : Self.weekdays.map(\.id).filter(days.contains)
+    }
+
+    var label: String {
+        if let days, days.count < 7 {
+            switch Set(days) {
+            case [2, 3, 4, 5, 6]: return "平日"
+            case [1, 7]: return "土日"
+            default: return Self.weekdays.filter { days.contains($0.id) }.map(\.name).joined(separator: "・")
+            }
+        }
+        return period == .week ? (times == 7 ? "毎日" : "週\(times)回") : "月\(times)回"
+    }
+
+    /// from から to の前日までに、予定している回数。曜日が決まっていれば、その曜日を数える。
+    func expected(from: Date, to: Date) -> Double {
+        let count = daysBetween(from, to)
+        guard let days else { return Double(count) * perDay }
+        let rest = (0..<count % 7).filter {
+            days.contains(cal.component(.weekday, from: cal.date(byAdding: .day, value: $0, to: from)!))
+        }
+        return Double(count / 7 * days.count + rest.count)
+    }
+
     var perDay: Double { period == .week ? Double(times) / 7 : Double(times) * 12 / 365 }
     var limit: Int { period == .week ? 7 : 10 }
 }
@@ -44,6 +77,8 @@ struct Goal: Identifiable, Codable {
     var segments: [Segment]
     var logs: [String: Log] = [:]
     var endedOn: Date?
+    /// 通知の時刻(0時からの分)。nil なら設定の「いつもの時刻」。
+    var time: Int?
 
     var pace: Pace { segments.last!.pace }
     var start: Date { segments.first!.start }
@@ -54,7 +89,7 @@ struct Goal: Identifiable, Codable {
     func expected(before date: Date) -> Double {
         segments.indices.reduce(0) { sum, i in
             let stop = min(i + 1 < segments.count ? segments[i + 1].start : end, end, date)
-            return sum + Double(daysBetween(segments[i].start, stop)) * segments[i].pace.perDay
+            return sum + segments[i].pace.expected(from: segments[i].start, to: stop)
         }
     }
 
@@ -74,7 +109,7 @@ struct Goal: Identifiable, Codable {
     func recentRate(now: Date = .now) -> Double? {
         let w = window(now)
         guard w.days >= 14 else { return nil }
-        return Double(doneCount(from: w.start, before: now)) / max(Double(w.days) * pace.perDay, 0.1)
+        return Double(doneCount(from: w.start, before: now)) / max(pace.expected(from: w.start, to: now), 0.1)
     }
 
     func health(now: Date = .now) -> Health {
@@ -84,9 +119,10 @@ struct Goal: Identifiable, Codable {
         return r >= 0.8 ? .good : r >= 0.5 ? .slow : .review
     }
 
-    /// 今日「やった？」と聞くか。今週・今月の分が終わっていれば聞かない。月の目標は日曜と月末だけ。
+    /// 今日「やった？」と聞くか。曜日を決めた目標はその曜日だけ。ほかは、今週・今月の分が終わっていれば聞かない。月の目標は日曜と月末だけ。
     func asks(on day: Date) -> Bool {
         guard day >= start, day < end, logs[dayKey(day)] == nil else { return false }
+        if let days = pace.days { return days.contains(cal.component(.weekday, from: day)) }
         let unit: Calendar.Component = pace.period == .week ? .weekOfYear : .month
         let interval = cal.dateInterval(of: unit, for: day)!
         guard doneCount(from: interval.start, before: interval.end) < pace.times else { return false }
@@ -101,12 +137,18 @@ struct Goal: Identifiable, Codable {
         return Dictionary(grouping: reasons, by: { $0 }).max { $0.value.count < $1.value.count }?.key
     }
 
-    /// 実際にできているペースに合わせた、少し軽い案。
+    /// 実際にできているペースに合わせた、少し軽い案。曜日を決めた目標は、よくできている曜日を残す。
     func lighterPace(now: Date = .now) -> Pace? {
         if pace.times == 1 { return pace.period == .week ? Pace(times: 2, period: .month) : nil }
         let w = window(now)
         let length = pace.period == .week ? 7.0 : 365.0 / 12
         let actual = Double(doneCount(from: w.start, before: now)) / max(Double(w.days), 1) * length
-        return Pace(times: min(max(Int(actual.rounded(.up)), 1), pace.times - 1), period: pace.period)
+        let times = min(max(Int(actual.rounded(.up)), 1), pace.times - 1)
+        guard let days = pace.days else { return Pace(times: times, period: pace.period) }
+        let done = (0..<w.days).map { cal.date(byAdding: .day, value: $0, to: w.start)! }
+            .filter { logs[dayKey($0)]?.done == true }
+            .reduce(into: [Int: Int]()) { $0[cal.component(.weekday, from: $1), default: 0] += 1 }
+        let best = days.enumerated().sorted { (done[$0.element] ?? 0, -$0.offset) > (done[$1.element] ?? 0, -$1.offset) }
+        return Pace(days: Set(best.prefix(times).map(\.element)))
     }
 }

@@ -17,7 +17,7 @@ enum Reminder {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
     }
 
-    /// iOSが予約できるのは64件まで。目標の数に合わせて、先の日数を決める。
+    /// iOSが予約できるのは64件まで。近い日から順に、60件か4週間分まで入れる。
     @MainActor static func reschedule(_ store: AppStore) {
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
@@ -26,14 +26,17 @@ enum Reminder {
             goal.logs.keys.map { "\(goal.id)-\($0)" }
         })
         guard store.settings.notify, !store.active.isEmpty else { return }
-        let days = min(60 / store.active.count, 21)
-        for offset in 0..<days {
+        var left = 60
+        for offset in 0..<28 {
             let day = cal.date(byAdding: .day, value: offset, to: cal.startOfDay(for: .now))!
-            var when = cal.dateComponents([.year, .month, .day], from: day)
-            when.hour = store.settings.hour
-            when.minute = store.settings.minute
-            guard let fire = cal.date(from: when), fire > .now else { continue }
             for goal in store.active where goal.asks(on: day) {
+                let time = store.time(of: goal)
+                var when = cal.dateComponents([.year, .month, .day], from: day)
+                when.hour = time / 60
+                when.minute = time % 60
+                guard let fire = cal.date(from: when), fire > .now else { continue }
+                guard left > 0 else { return }
+                left -= 1
                 let content = UNMutableNotificationContent()
                 content.title = "\(goal.emoji) \(goal.title)、やった？"
                 content.body = "長押しで答えられます。できなかった日も、記録になります。"
