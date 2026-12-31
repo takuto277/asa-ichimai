@@ -3,6 +3,7 @@ import SwiftUI
 /// 時刻で色が変わる空と丘。できた回数だけ花が咲く。
 struct Scenery: View {
     var flowers: Int
+    var paused = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     struct Palette {
@@ -33,7 +34,7 @@ struct Scenery: View {
 
     var body: some View {
         let palette = Self.palette(hour: cal.component(.hour, from: .now))
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || paused)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             ZStack {
                 sky(palette, t)
@@ -169,6 +170,7 @@ struct Petals: View {
 struct YearRings: View {
     var first: Date
     var end: Date
+    var paused = false
     var score: (String) -> Double?
     @State private var appeared = Date.now
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -177,7 +179,7 @@ struct YearRings: View {
         let days = max(daysBetween(first, end), 1)
         let scores = (0..<days).map { score(dayKey(cal.date(byAdding: .day, value: $0, to: first)!)) }
         let today = Date.now < first ? -1 : daysBetween(first, .now)
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || paused)) { timeline in
             Canvas { context, size in
                 let t = timeline.date.timeIntervalSince(appeared)
                 let radius = min(size.width, size.height) / 2 - 8
@@ -217,9 +219,11 @@ extension ShapeStyle where Self == Color {
 }
 
 extension View {
-    /// 景色の上に置く、すりガラスの板。
+    /// 景色の上に置く、ガラス風の板。動く景色の上でぼかすと重いので、塗りだけで見せる。
     func glass(_ radius: CGFloat = 24) -> some View {
-        background(.ultraThinMaterial, in: .rect(cornerRadius: radius))
+        background(LinearGradient(colors: [Color(red: 0.13, green: 0.2, blue: 0.36).opacity(0.58),
+                                           Color(red: 0.08, green: 0.13, blue: 0.27).opacity(0.7)],
+                                  startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: radius))
             .overlay { RoundedRectangle(cornerRadius: radius).strokeBorder(.white.opacity(0.25)) }
     }
 }
@@ -229,5 +233,27 @@ struct Pressable: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.92 : 1)
             .animation(.spring(duration: 0.25, bounce: 0.5), value: configuration.isPressed)
+    }
+}
+
+/// 行のどこを押しても切り替わるスイッチ。
+struct RowSwitch: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            withAnimation(.spring(duration: 0.3, bounce: 0.35)) { configuration.isOn.toggle() }
+        } label: {
+            HStack {
+                configuration.label.multilineTextAlignment(.leading)
+                Spacer()
+                Capsule().fill(configuration.isOn ? AnyShapeStyle(.coral) : AnyShapeStyle(.gray.opacity(0.5)))
+                    .frame(width: 54, height: 32)
+                    .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                        Circle().fill(.white).padding(3)
+                    }
+            }
+            .frame(minHeight: 44).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
     }
 }

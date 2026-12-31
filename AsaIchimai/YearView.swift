@@ -22,7 +22,7 @@ struct YearView: View {
                     icon("plus", "目標を足す") { planning = true }
                 }
                 ZStack {
-                    YearRings(first: firstDay, end: newYear(year + 1), score: store.dayScore)
+                    YearRings(first: firstDay, end: newYear(year + 1), paused: store.covered, score: store.dayScore)
                     VStack(spacing: 2) {
                         Text(store.yearRate, format: .percent.precision(.fractionLength(0)))
                             .font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()

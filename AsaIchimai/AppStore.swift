@@ -21,6 +21,8 @@ final class AppStore {
     /// 直前の回答。「ひとつ戻す」に使う。
     private(set) var lastAnswer: (goal: Goal.ID, key: String)?
     private let demo: Bool
+    /// シートが開いている間は true。裏の景色の動きを止めて軽くする。
+    var covered = false
 
     private init() {
         #if DEBUG

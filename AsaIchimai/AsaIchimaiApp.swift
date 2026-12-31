@@ -23,7 +23,7 @@ private struct RootView: View {
 
     var body: some View {
         ZStack {
-            Scenery(flowers: store.flowers)
+            Scenery(flowers: store.flowers, paused: store.covered)
             Color.black.opacity(showsYear ? 0.3 : 0).ignoresSafeArea()
             if showsYear {
                 YearView().transition(.move(edge: .trailing).combined(with: .opacity))

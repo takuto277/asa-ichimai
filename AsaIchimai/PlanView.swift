@@ -42,23 +42,27 @@ struct PlanView: View {
             .scrollIndicators(.hidden)
         }
         .foregroundStyle(.white)
-        .safeAreaInset(edge: .bottom) { nextButton }
+        .safeAreaInset(edge: .bottom) {
+            if !picked.isEmpty { nextButton.transition(.move(edge: .bottom).combined(with: .opacity)) }
+        }
         .sensoryFeedback(.selection, trigger: picked.count)
         .presentationDragIndicator(.visible)
+        .onAppear { store.covered = true }
+        .onDisappear { store.covered = false }
     }
 
     private var pickStep: some View {
         VStack(spacing: 16) {
             Text("3つくらいまでが、続けやすい数です。").font(.subheadline)
-            LazyVGrid(columns: [GridItem(), GridItem()], spacing: 12) {
-                ForEach(Self.ideas + picked.filter { p in !Self.ideas.contains { $0.id == p.id } }) { idea in chip(idea) }
-            }
             HStack {
                 TextField("自分で書く", text: $custom, prompt: Text("自分で書く").foregroundStyle(.white.opacity(0.75)))
                     .submitLabel(.done).onSubmit(addCustom)
                 Button("足す", action: addCustom).fontWeight(.bold).frame(minWidth: 44, minHeight: 44).disabled(customTitle.isEmpty)
             }
             .padding(.horizontal, 18).padding(.vertical, 6).glass(20)
+            LazyVGrid(columns: [GridItem(), GridItem()], spacing: 12) {
+                ForEach(picked.filter { p in !Self.ideas.contains { $0.id == p.id } } + Self.ideas) { idea in chip(idea) }
+            }
         }
         .transition(.move(edge: .leading).combined(with: .opacity))
     }
@@ -99,6 +103,7 @@ struct PlanView: View {
                 if notify { TimeField() }
             }
             .tint(.coral)
+            .toggleStyle(RowSwitch())
             .padding(18).glass()
         }
         .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -108,10 +113,10 @@ struct PlanView: View {
         Button {
             if pacing { finish() } else { withAnimation(.spring(duration: 0.5)) { pacing = true } }
         } label: {
-            Text(pacing ? "この1年を始める" : picked.isEmpty ? "目標を選んでください" : "つぎへ（\(picked.count)）")
+            Text(pacing ? "この1年を始める" : "つぎへ（\(picked.count)）")
                 .frame(maxWidth: .infinity).primaryLabel()
         }
-        .buttonStyle(Pressable()).disabled(picked.isEmpty).opacity(picked.isEmpty ? 0.7 : 1)
+        .buttonStyle(Pressable())
         .padding(.horizontal).padding(.bottom, 8)
     }
 

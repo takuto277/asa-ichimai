@@ -227,6 +227,8 @@ struct MorningCardView: View {
         }
         .foregroundStyle(.white)
         .presentationDragIndicator(.visible)
+        .onAppear { store.covered = true }
+        .onDisappear { store.covered = false }
     }
 
     @ViewBuilder private var face: some View {

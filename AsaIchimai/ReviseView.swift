@@ -24,6 +24,8 @@ struct ReviseView: View {
         }
         .foregroundStyle(.white)
         .presentationDragIndicator(.visible)
+        .onAppear { store.covered = true }
+        .onDisappear { store.covered = false }
     }
 
     private func summary(_ goal: Goal) -> some View {
@@ -117,6 +119,7 @@ struct SettingsView: View {
                 }
             }
             .tint(.coral)
+            .toggleStyle(RowSwitch())
             .navigationTitle("設定")
             .toolbar { Button("閉じる") { dismiss() } }
         }
