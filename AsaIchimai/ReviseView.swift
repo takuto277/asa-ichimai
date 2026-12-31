@@ -1,0 +1,133 @@
+import SwiftUI
+
+/// 目標の様子と、続けやすくする見直し案。
+struct ReviseView: View {
+    let id: Goal.ID
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var custom: Pace?
+    @State private var confirming = false
+
+    var body: some View {
+        ZStack {
+            Scenery(flowers: store.flowers)
+            if let goal = store.goals.first(where: { $0.id == id }) {
+                ScrollView {
+                    VStack(spacing: 14) {
+                        summary(goal)
+                        plans(goal)
+                    }
+                    .padding().padding(.top, 20)
+                }
+                .scrollIndicators(.hidden)
+            }
+        }
+        .foregroundStyle(.white)
+        .presentationDragIndicator(.visible)
+    }
+
+    private func summary(_ goal: Goal) -> some View {
+        VStack(spacing: 8) {
+            Text(goal.emoji).font(.system(size: 64))
+            Text(goal.title).font(.system(.title, design: .rounded, weight: .bold))
+            Text("\(goal.pace.label)・これまで\(goal.doneCount)回").font(.subheadline)
+            if let rate = goal.recentRate() {
+                Text("最近のペースは、目標の\(rate, format: .percent.precision(.fractionLength(0)))").font(.headline).padding(.top, 6)
+            } else {
+                Text("2週間たつと、ペースを判定します。").font(.footnote).padding(.top, 6)
+            }
+            if let reason = goal.topReason() {
+                Text("できなかった理由で多いのは「\(reason.rawValue)」です。").font(.footnote)
+            }
+        }
+        .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(22).glass(30)
+    }
+
+    @ViewBuilder private func plans(_ goal: Goal) -> some View {
+        let health = goal.health()
+        if health == .great {
+            let up = Pace(times: goal.pace.times + 1, period: goal.pace.period)
+            plan("arrow.up.forward", "\(up.label)に上げる", "いまの勢いなら届きそうです") { store.revise(id, pace: up) }
+        }
+        if health == .review || health == .slow {
+            if goal.topReason() == .forgot {
+                VStack(alignment: .leading) {
+                    Label("思い出しやすい時刻に変える", systemImage: "bell.fill").font(.headline)
+                    TimeField()
+                }
+                .padding(18).glass()
+            }
+            if let lighter = goal.lighterPace() {
+                plan("leaf.fill", "\(lighter.label)に減らす", "実際にできているペースに合わせます") { store.revise(id, pace: lighter) }
+            }
+            if !goal.title.hasSuffix("（1分だけ）") {
+                plan("sparkle", "「1分だけ」にする", "回数はそのまま、始めるハードルを下げます") {
+                    store.revise(id, pace: goal.pace, title: goal.title + "（1分だけ）")
+                }
+            }
+            plan("hourglass", "このまま、もう2週間", "ペースは変えずに数え直します") { store.revise(id, pace: goal.pace) }
+        }
+        VStack(alignment: .leading, spacing: 12) {
+            Label("自分で決める", systemImage: "slider.horizontal.3").font(.headline)
+            PacePicker(pace: Binding(get: { custom ?? goal.pace }, set: { custom = $0 }))
+            if let custom, custom != goal.pace {
+                Button("このペースにする") { store.revise(id, pace: custom); dismiss() }.fontWeight(.bold).frame(minHeight: 44)
+            }
+        }
+        .padding(18).glass()
+        Button { confirming = true } label: {
+            Text("この目標を手放す").font(.subheadline).padding(.horizontal, 20).frame(minHeight: 44).glass(22)
+        }
+            .confirmationDialog("「\(goal.title)」を手放しますか？", isPresented: $confirming, titleVisibility: .visible) {
+                Button("手放す", role: .destructive) { store.letGo(id); dismiss() }
+                Button("やめる", role: .cancel) {}
+            } message: { Text("咲いた花は残ります。目標は元に戻せません。") }
+    }
+
+    private func plan(_ icon: String, _ title: String, _ note: String, _ action: @escaping () -> Void) -> some View {
+        Button { action(); dismiss() } label: {
+            HStack(spacing: 14) {
+                Image(systemName: icon).font(.title3).frame(width: 34)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.headline)
+                    Text(note).font(.footnote).opacity(0.85)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(18).glass()
+        }
+        .buttonStyle(Pressable())
+    }
+}
+
+struct SettingsView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var denied = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("毎日「やった？」と通知する", isOn: Binding(get: { store.settings.notify }, set: change))
+                    if store.settings.notify { TimeField() }
+                } footer: {
+                    Text(denied ? "iPhoneの設定アプリで、このアプリの通知を許可してください。"
+                                : "通知を長押しすると、アプリを開かずに答えられます。その週の分が終わった目標は聞きません。")
+                }
+            }
+            .tint(.coral)
+            .navigationTitle("設定")
+            .toolbar { Button("閉じる") { dismiss() } }
+        }
+    }
+
+    private func change(_ on: Bool) {
+        Task {
+            let allowed = on ? await Reminder.requestPermission() : false
+            denied = on && !allowed
+            store.settings.notify = allowed
+            Reminder.reschedule(store)
+        }
+    }
+}

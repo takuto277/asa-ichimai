@@ -1,0 +1,176 @@
+import SwiftUI
+
+struct CardEntry: Codable {
+    var cardID: Int
+    var done: Bool
+}
+
+struct Settings: Codable {
+    var notify = false
+    var hour = 21
+    var minute = 0
+}
+
+@MainActor @Observable
+final class AppStore {
+    static let shared = AppStore()
+
+    private(set) var goals: [Goal] = []
+    private(set) var cards: [String: CardEntry] = [:]
+    var settings = Settings() { didSet { save("settings.v1", settings) } }
+    /// 直前の回答。「ひとつ戻す」に使う。
+    private(set) var lastAnswer: (goal: Goal.ID, key: String)?
+    private let demo: Bool
+
+    private init() {
+        #if DEBUG
+        demo = ProcessInfo.processInfo.arguments.contains("-demo")
+        #else
+        demo = false
+        #endif
+        if demo { goals = Self.demoGoals(); return }
+        cards = load("entries.v1") ?? [:]
+        settings = load("settings.v1") ?? Settings()
+        goals = load("goals.v2") ?? Self.migrated(load("goals.v1") ?? [])
+    }
+
+    // MARK: 目標
+
+    var active: [Goal] { goals.filter { $0.endedOn == nil && $0.end > .now } }
+    var toAsk: [Goal] { active.filter { $0.asks(on: .now) } }
+    var needsReview: [Goal] { active.filter { [.review, .great].contains($0.health()) } }
+    var yearRate: Double {
+        active.isEmpty ? 0 : active.map(\.yearRate).reduce(0, +) / Double(active.count)
+    }
+
+    func add(_ new: [Goal]) { goals += new; goalsChanged() }
+
+    func answer(_ id: Goal.ID, done: Bool, key: String = dayKey(.now)) {
+        update(id) { $0.logs[key] = Goal.Log(done: done) }
+        lastAnswer = (id, key)
+    }
+
+    func setReason(_ reason: Reason, goal id: Goal.ID, key: String) {
+        update(id) { $0.logs[key]?.reason = reason }
+    }
+
+    func undo() {
+        guard let last = lastAnswer else { return }
+        update(last.goal) { $0.logs[last.key] = nil }
+        lastAnswer = nil
+    }
+
+    func startToday() {
+        let today = cal.startOfDay(for: .now)
+        for i in goals.indices where goals[i].start > today { goals[i].segments[0].start = today }
+        goalsChanged()
+    }
+
+    /// 今日から新しいペースにする。同じペースを渡すと「このまま様子を見る」になる。
+    func revise(_ id: Goal.ID, pace: Pace, title: String? = nil) {
+        let today = cal.startOfDay(for: .now)
+        update(id) { goal in
+            if let title { goal.title = title }
+            if goal.segments.last!.start >= today {
+                goal.segments[goal.segments.count - 1].pace = pace
+            } else {
+                goal.segments.append(.init(start: today, pace: pace))
+            }
+        }
+    }
+
+    func letGo(_ id: Goal.ID) { update(id) { $0.endedOn = .now } }
+
+    private func update(_ id: Goal.ID, _ change: (inout Goal) -> Void) {
+        guard let i = goals.firstIndex(where: { $0.id == id }) else { return }
+        change(&goals[i])
+        goalsChanged()
+    }
+
+    private func goalsChanged() {
+        save("goals.v2", goals)
+        Reminder.reschedule(self)
+    }
+
+    /// その日の回答のうち、できた割合。回答がなければ nil。
+    func dayScore(_ key: String) -> Double? {
+        let logs = goals.compactMap { $0.logs[key] }
+        return logs.isEmpty ? nil : Double(logs.filter(\.done).count) / Double(logs.count)
+    }
+
+    // MARK: 朝の一枚
+
+    var todayCard: CardEntry? { cards[dayKey(.now)] }
+
+    func drawCard() {
+        guard todayCard == nil else { return }
+        cards[dayKey(.now)] = CardEntry(cardID: Card.all.randomElement()!.id, done: false)
+        save("entries.v1", cards)
+    }
+
+    func completeCard() {
+        cards[dayKey(.now)]?.done = true
+        save("entries.v1", cards)
+    }
+
+    /// 景色に咲く花の数。休んでも減らない。
+    var flowers: Int {
+        goals.map(\.doneCount).reduce(0, +) + cards.values.filter(\.done).count
+    }
+
+    // MARK: 保存
+
+    private func save(_ key: String, _ value: some Encodable) {
+        guard !demo else { return }
+        UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: key)
+    }
+
+    private func load<T: Decodable>(_ key: String) -> T? {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+    }
+
+    private struct OldGoal: Codable {
+        var year: Int, title: String, target: Int, records: [Date]
+    }
+
+    /// 最初の版(年間の回数だけ)の目標を引き継ぐ。
+    private static func migrated(_ old: [OldGoal]) -> [Goal] {
+        old.map { o in
+            let pace = o.target >= 52
+                ? Pace(times: min(max(o.target / 52, 1), 7), period: .week)
+                : Pace(times: min(max(o.target / 12, 1), 10), period: .month)
+            let jan1 = cal.date(from: DateComponents(year: o.year, month: 1, day: 1))!
+            let start = cal.startOfDay(for: min(jan1, o.records.min() ?? jan1))
+            var goal = Goal(year: o.year, title: o.title, emoji: "🎯", segments: [.init(start: start, pace: pace)])
+            for r in o.records { goal.logs[dayKey(r)] = .init(done: true) }
+            return goal
+        }
+    }
+
+    /// 画面確認用。`-demo` で起動したときだけ使い、保存しない。
+    private static func demoGoals() -> [Goal] {
+        let today = cal.startOfDay(for: .now)
+        let start = cal.date(byAdding: .day, value: -120, to: today)!
+        let year = cal.component(.year, from: .now)
+        let specs: [(String, String, Pace, Double)] = [
+            ("本を読む", "📖", Pace(times: 5, period: .week), 0.68),
+            ("体を動かす", "🏃", Pace(times: 4, period: .week), 0.18),
+            ("英語を10分", "🎧", Pace(times: 3, period: .week), 0.62),
+        ]
+        return specs.enumerated().map { n, s in
+            var goal = Goal(year: year + 1, title: s.0, emoji: s.1, segments: [.init(start: start, pace: s.2)])
+            for d in 0..<120 {
+                let done = noise(d * 7 + n * 131) < s.3
+                let key = dayKey(cal.date(byAdding: .day, value: d, to: start)!)
+                goal.logs[key] = .init(done: done, reason: done || n != 1 ? nil : .busy)
+            }
+            return goal
+        }
+    }
+}
+
+/// 番号から決まる 0〜1 の乱数。毎フレーム同じ形を描くために使う。
+func noise(_ i: Int) -> Double {
+    let v = sin(Double(i) * 12.9898 + 4.1) * 43758.5453
+    return v - v.rounded(.down)
+}

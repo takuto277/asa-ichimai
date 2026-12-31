@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 
 struct Card: Identifiable {
     let id: Int
@@ -22,45 +22,4 @@ struct Card: Identifiable {
         ("🗑️", "いらない物を1つ捨てる", "レシート1枚でも数えます。"),
         ("🍵", "温かい飲み物をいれる", "湯気を見る時間もセットです。"),
     ].enumerated().map { Card(id: $0.offset, emoji: $0.element.0, title: $0.element.1, hint: $0.element.2) }
-}
-
-struct Entry: Codable {
-    var cardID: Int
-    var done: Bool
-}
-
-@Observable
-final class Store {
-    private static let key = "entries.v1"
-    private(set) var entries: [String: Entry]
-
-    init() {
-        let data = UserDefaults.standard.data(forKey: Self.key)
-        entries = data.flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
-    }
-
-    private var todayKey: String {
-        let c = Calendar.current.dateComponents([.year, .month, .day], from: .now)
-        return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
-    }
-
-    var today: Entry? { entries[todayKey] }
-    var doneCount: Int { entries.values.filter(\.done).count }
-
-    func draw() {
-        guard today == nil else { return }
-        entries[todayKey] = Entry(cardID: Card.all.randomElement()!.id, done: false)
-        save()
-    }
-
-    func complete() {
-        guard var entry = today else { return }
-        entry.done = true
-        entries[todayKey] = entry
-        save()
-    }
-
-    private func save() {
-        UserDefaults.standard.set(try? JSONEncoder().encode(entries), forKey: Self.key)
-    }
 }

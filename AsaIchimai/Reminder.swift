@@ -1,0 +1,68 @@
+import UIKit
+import UserNotifications
+
+/// 「やった？」の通知。長押しすると、アプリを開かずに答えられる。
+enum Reminder {
+    static let category = "CHECK"
+
+    static func registerActions() {
+        let done = UNNotificationAction(identifier: "DONE", title: "できた 🌸")
+        let missed = UNNotificationAction(identifier: "MISSED", title: "できなかった")
+        UNUserNotificationCenter.current().setNotificationCategories([
+            UNNotificationCategory(identifier: category, actions: [done, missed], intentIdentifiers: []),
+        ])
+    }
+
+    static func requestPermission() async -> Bool {
+        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+    }
+
+    /// iOSが予約できるのは64件まで。目標の数に合わせて、先の日数を決める。
+    @MainActor static func reschedule(_ store: AppStore) {
+        let center = UNUserNotificationCenter.current()
+        center.removeAllPendingNotificationRequests()
+        guard store.settings.notify, !store.active.isEmpty else { return }
+        let days = min(60 / store.active.count, 21)
+        for offset in 0..<days {
+            let day = cal.date(byAdding: .day, value: offset, to: cal.startOfDay(for: .now))!
+            var when = cal.dateComponents([.year, .month, .day], from: day)
+            when.hour = store.settings.hour
+            when.minute = store.settings.minute
+            guard let fire = cal.date(from: when), fire > .now else { continue }
+            for goal in store.active where goal.asks(on: day) {
+                let content = UNMutableNotificationContent()
+                content.title = "\(goal.emoji) \(goal.title)、やった？"
+                content.body = "長押しで答えられます。できなかった日も、記録になります。"
+                content.sound = .default
+                content.categoryIdentifier = category
+                content.userInfo = ["goal": goal.id.uuidString, "day": dayKey(day)]
+                center.add(UNNotificationRequest(
+                    identifier: "\(goal.id)-\(dayKey(day))", content: content,
+                    trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
+            }
+        }
+    }
+}
+
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        Reminder.registerActions()
+        return true
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let info = response.notification.request.content.userInfo
+        let action = response.actionIdentifier
+        guard ["DONE", "MISSED"].contains(action),
+              let id = (info["goal"] as? String).flatMap(UUID.init(uuidString:)),
+              let day = info["day"] as? String else { return }
+        await MainActor.run { AppStore.shared.answer(id, done: action == "DONE", key: day) }
+    }
+}
