@@ -18,10 +18,19 @@ struct AsaIchimaiApp: App {
 }
 
 private struct RootView: View {
+    @State private var tab = {
+        #if DEBUG
+        // 画面確認用: `-tab 1` で「1年」から始める
+        return UserDefaults.standard.integer(forKey: "tab")
+        #else
+        return 0
+        #endif
+    }()
+
     var body: some View {
-        TabView {
-            Tab("きょう", systemImage: "sun.horizon.fill") { TodayView() }
-            Tab("1年", systemImage: "circle.hexagongrid.fill") { YearView() }
+        TabView(selection: $tab) {
+            Tab("きょう", systemImage: "sun.horizon.fill", value: 0) { TodayView() }
+            Tab("1年", systemImage: "circle.hexagongrid.fill", value: 1) { YearView() }
         }
     }
 }

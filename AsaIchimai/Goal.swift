@@ -119,6 +119,18 @@ struct Goal: Identifiable, Codable {
         return r >= 0.8 ? .good : r >= 0.5 ? .slow : .review
     }
 
+    /// 12月に始める目標は、翌年の目標として数える。
+    static func year(startingOn day: Date) -> Int {
+        let c = cal.dateComponents([.year, .month], from: day)
+        return c.year! + (c.month == 12 ? 1 : 0)
+    }
+
+    /// 今週・今月にできた回数。
+    func periodDone(on day: Date) -> Int {
+        let interval = cal.dateInterval(of: pace.period == .week ? .weekOfYear : .month, for: day)!
+        return doneCount(from: interval.start, before: interval.end)
+    }
+
     /// 今日「やった？」と聞くか。曜日を決めた目標はその曜日だけ。ほかは、今週・今月の分が終わっていれば聞かない。月の目標は日曜と月末だけ。
     func asks(on day: Date) -> Bool {
         guard day >= start, day < end, logs[dayKey(day)] == nil else { return false }
@@ -151,4 +163,16 @@ struct Goal: Identifiable, Codable {
         let best = days.enumerated().sorted { (done[$0.element] ?? 0, -$0.offset) > (done[$1.element] ?? 0, -$1.offset) }
         return Pace(days: Set(best.prefix(times).map(\.element)))
     }
+}
+
+/// 始める日の候補。きょう、次の月曜、月末、来月の1日(12月なら元日)。同じ日は1つにまとめる。
+func startChoices(from today: Date) -> [(name: String, day: Date)] {
+    let today = cal.startOfDay(for: today)
+    let next = cal.dateInterval(of: .month, for: today)!.end
+    let monday = cal.dateInterval(of: .weekOfYear, for: today)!.end
+    let all = [("きょう", today), ("次の月曜", monday), ("月末", cal.date(byAdding: .day, value: -1, to: next)!),
+               (cal.component(.month, from: next) == 1 ? "元日" : "来月1日", next)]
+    var seen = Set<Date>()
+    // 月初が月曜と重なったら「来月1日」「元日」の名前を残す
+    return all.filter { !($0.0 == "次の月曜" && $0.1 == next) && seen.insert($0.1).inserted }
 }

@@ -22,13 +22,15 @@ struct PlanView: View {
     @State private var picked: [Draft] = []
     @State private var custom = ""
     @State private var pacing = false
-    @State private var fromToday = cal.component(.month, from: .now) != 12
+    @State private var start = Self.defaultStart
     @State private var notify = true
     @State private var finishing = false
 
-    private var today: Date { cal.startOfDay(for: .now) }
-    private var isDecember: Bool { cal.component(.month, from: .now) == 12 }
-    private var year: Int { cal.component(.year, from: .now) + (isDecember ? 1 : 0) }
+    /// 12月に組み立てるなら元日から、ほかの月はきょうから。
+    private static var defaultStart: Date {
+        let choices = startChoices(from: .now)
+        return (choices.first { $0.name == "元日" } ?? choices[0]).day
+    }
 
     var body: some View {
         ZStack {
@@ -102,8 +104,8 @@ struct PlanView: View {
                 }
                 .padding(18).glass()
             }
-            VStack(spacing: 6) {
-                if isDecember { Toggle("元日を待たず、きょうから始める", isOn: $fromToday).frame(minHeight: 44) }
+            VStack(spacing: 14) {
+                StartPicker(day: $start)
                 Toggle("「やった？」と通知する", isOn: $notify.animation()).frame(minHeight: 44)
             }
             .tint(.coral)
@@ -134,8 +136,7 @@ struct PlanView: View {
         // 通知の許可を待つ間にもう一度押されても、二重に登録しない。
         guard !finishing else { return }
         finishing = true
-        let jan1 = cal.date(from: DateComponents(year: year, month: 1, day: 1))!
-        let start = fromToday ? today : jan1
+        let year = Goal.year(startingOn: start)
         let goals = picked.map { Goal(year: year, title: $0.title, emoji: $0.emoji, segments: [.init(start: start, pace: $0.pace)], time: $0.time) }
         Task {
             if notify { store.settings.notify = await Reminder.requestPermission() }
@@ -187,6 +188,40 @@ struct PacePicker: View {
             if on { days.insert(day) } else { days.remove(day) }
             withAnimation(.snappy) { pace = Pace(days: days) }
         })
+    }
+}
+
+/// 始める日。よく使う日はボタンで、ほかの日はカレンダーで選ぶ。
+struct StartPicker: View {
+    @Binding var day: Date
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("いつから始める？").font(.headline)
+            HStack(spacing: 8) {
+                ForEach(startChoices(from: .now), id: \.name) { choice in
+                    let on = cal.isDate(day, inSameDayAs: choice.day)
+                    Button { withAnimation(.snappy) { day = choice.day } } label: {
+                        VStack(spacing: 2) {
+                            Text(choice.name).font(.subheadline.bold())
+                            Text(choice.day, format: .dateTime.month(.defaultDigits).day().locale(cal.locale!)).font(.caption2).opacity(0.8)
+                        }
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundStyle(on ? Color(red: 0.75, green: 0.12, blue: 0.2) : .white)
+                        .frame(maxWidth: .infinity).frame(height: 52)
+                        .background(.white.opacity(on ? 1 : 0.12), in: .rect(cornerRadius: 16))
+                        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.5)) }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            DatePicker("ほかの日", selection: Binding(get: { day }, set: { day = cal.startOfDay(for: $0) }),
+                       in: cal.startOfDay(for: .now)..., displayedComponents: .date)
+                .environment(\.locale, cal.locale!).environment(\.calendar, cal)
+                .frame(minHeight: 44)
+        }
     }
 }
 

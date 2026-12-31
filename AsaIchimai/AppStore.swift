@@ -11,6 +11,8 @@ struct Settings: Codable {
     var minute = 0
     /// 前の版の保存データに無いので、省略できる形にする。
     var theme: Theme?
+    var light: LightStyle?
+    var lightColor: LightColor?
 }
 
 @MainActor @Observable
@@ -20,8 +22,6 @@ final class AppStore {
     private(set) var goals: [Goal] = []
     private(set) var cards: [String: CardEntry] = [:]
     var settings = Settings() { didSet { save("settings.v1", settings) } }
-    /// 直前の回答。「ひとつ戻す」に使う。
-    private(set) var lastAnswer: (goal: Goal.ID, key: String)?
     private let demo: Bool
     /// シートが開いている間は true。裏の景色の動きを止めて軽くする。
     var covered = false
@@ -32,7 +32,13 @@ final class AppStore {
         #else
         demo = false
         #endif
-        if demo { goals = Self.demoGoals(); return }
+        if demo {
+            goals = Self.demoGoals()
+            // 画面確認用: `-light 木 -tint 金`
+            settings.light = UserDefaults.standard.string(forKey: "light").flatMap(LightStyle.init)
+            settings.lightColor = UserDefaults.standard.string(forKey: "tint").flatMap(LightColor.init)
+            return
+        }
         cards = load("entries.v1") ?? [:]
         settings = load("settings.v1") ?? Settings()
         goals = load("goals.v2") ?? Self.migrated(load("goals.v1") ?? [])
@@ -51,23 +57,28 @@ final class AppStore {
 
     func answer(_ id: Goal.ID, done: Bool, key: String = dayKey(.now)) {
         update(id) { $0.logs[key] = Goal.Log(done: done) }
-        lastAnswer = (id, key)
     }
 
     func setReason(_ reason: Reason, goal id: Goal.ID, key: String) {
         update(id) { $0.logs[key]?.reason = reason }
     }
 
-    func undo() {
-        guard let last = lastAnswer else { return }
-        update(last.goal) { $0.logs[last.key] = nil }
-        lastAnswer = nil
-    }
+    /// 今日の回答を取り消す。
+    func undo(_ id: Goal.ID) { update(id) { $0.logs[dayKey(.now)] = nil } }
 
     func startToday() {
         let today = cal.startOfDay(for: .now)
         for i in goals.indices where goals[i].start > today { goals[i].segments[0].start = today }
         goalsChanged()
+    }
+
+    /// まだ一度も答えていない目標の、始める日を変える。
+    func setStart(_ id: Goal.ID, _ day: Date) {
+        update(id) { goal in
+            guard goal.logs.isEmpty, goal.segments.count == 1 else { return }
+            goal.segments[0].start = day
+            goal.year = Goal.year(startingOn: day)
+        }
     }
 
     /// 今日から新しいペースにする。同じペースを渡すと「このまま様子を見る」になる。

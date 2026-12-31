@@ -47,6 +47,9 @@ struct ReviseView: View {
 
     @ViewBuilder private func plans(_ goal: Goal) -> some View {
         let health = goal.health()
+        if goal.logs.isEmpty, goal.segments.count == 1 {
+            StartPicker(day: Binding(get: { goal.start }, set: { store.setStart(id, $0) })).padding(18).glass()
+        }
         if health == .great {
             let up = Pace(times: goal.pace.times + 1, period: goal.pace.period)
             plan("arrow.up.forward", "\(up.label)に上げる", "いまの勢いなら届きそうです") { store.revise(id, pace: up) }
@@ -120,7 +123,13 @@ struct SettingsView: View {
                     Picker("背景", selection: Binding(get: { store.settings.theme ?? .auto }, set: { store.settings.theme = $0 })) {
                         ForEach(Theme.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
-                } footer: { Text("「おまかせ」は季節で変わります。12〜2月は新年、3〜5月は桜、6〜8月は夏、9〜11月は紅葉です。") }
+                    Picker("1年の光の形", selection: Binding(get: { store.settings.light ?? .rings }, set: { store.settings.light = $0 })) {
+                        ForEach(LightStyle.allCases, id: \.self) { Label($0.rawValue, systemImage: $0.icon).tag($0) }
+                    }
+                    Picker("1年の光の色", selection: Binding(get: { store.settings.lightColor ?? .seasons }, set: { store.settings.lightColor = $0 })) {
+                        ForEach(LightColor.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                } footer: { Text("背景の「おまかせ」は季節で変わります。12〜2月は新年、3〜5月は桜、6〜8月は夏、9〜11月は紅葉です。") }
                 Section {
                     Toggle("「やった？」と通知する", isOn: Binding(get: { store.settings.notify }, set: change))
                     if store.settings.notify {

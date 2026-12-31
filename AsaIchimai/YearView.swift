@@ -16,15 +16,7 @@ struct YearView: View {
         NavigationStack {
           ScrollView {
             VStack(spacing: 20) {
-                ZStack {
-                    YearRings(first: firstDay, end: newYear(year + 1), paused: store.covered, score: store.dayScore)
-                    VStack(spacing: 2) {
-                        Text(store.yearRate, format: .percent.precision(.fractionLength(0)))
-                            .font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
-                        Text("年間の達成率").font(.caption)
-                    }
-                }
-                .frame(height: 340)
+                lights
                 ForEach(store.needsReview) { goal in reviewBanner(goal) }
                 ForEach(store.active) { goal in
                     Button { selected = goal.id } label: { GoalRow(goal: goal) }.buttonStyle(.plain)
@@ -36,7 +28,7 @@ struct YearView: View {
           .scrollIndicators(.hidden)
           .foregroundStyle(.white)
           .background {
-              Scenery(flowers: store.flowers, paused: store.covered).overlay(.black.opacity(0.28)).ignoresSafeArea()
+              Scenery(flowers: store.flowers, paused: store.covered).overlay(Color(red: 0.05, green: 0.02, blue: 0.13).opacity(0.62)).ignoresSafeArea()
           }
           .navigationTitle(Text(verbatim: "\(year)年"))
           .toolbar {
@@ -47,6 +39,66 @@ struct YearView: View {
         .sheet(isPresented: $planning) { PlanView() }
         .sheet(isPresented: $showingSettings) { SettingsView() }
         .sheet(item: Binding(get: { selected.map(Selected.init) }, set: { selected = $0?.id })) { ReviseView(id: $0.id) }
+    }
+
+    private var light: Binding<LightStyle> {
+        Binding(get: { store.settings.light ?? .rings }, set: { store.settings.light = $0 })
+    }
+
+    private var tint: Binding<LightColor> {
+        Binding(get: { store.settings.lightColor ?? .seasons }, set: { store.settings.lightColor = $0 })
+    }
+
+    /// 1年の光。左右に送るか、下のメニューで形と色を選ぶ。
+    private var lights: some View {
+        VStack(spacing: 10) {
+            page(light.wrappedValue)
+                .id(light.wrappedValue)
+                .transition(.scale(scale: 0.92).combined(with: .opacity))
+                .frame(height: 400)
+                .contentShape(.rect)
+                .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
+                    let x = value.translation.width
+                    if abs(x) > 50, abs(x) > abs(value.translation.height) * 1.5 { turn(x < 0 ? 1 : -1) }
+                })
+            HStack(spacing: 7) {
+                ForEach(LightStyle.allCases, id: \.self) { style in
+                    Circle().fill(.white.opacity(style == light.wrappedValue ? 1 : 0.35)).frame(width: 6, height: 6)
+                }
+            }
+            .accessibilityHidden(true)
+            Menu {
+                Picker("形", selection: light.animation()) {
+                    ForEach(LightStyle.allCases, id: \.self) { Label($0.rawValue, systemImage: $0.icon).tag($0) }
+                }
+                Picker("色", selection: tint) {
+                    ForEach(LightColor.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+            } label: {
+                Label("\(light.wrappedValue.rawValue)・\(tint.wrappedValue.rawValue)", systemImage: light.wrappedValue.icon)
+                    .font(.subheadline.weight(.semibold))
+            }
+            .buttonStyle(.glass(.regular.tint(.black.opacity(0.25))))
+            .accessibilityLabel("光の形と色")
+        }
+    }
+
+    private func turn(_ step: Int) {
+        let all = LightStyle.allCases, i = all.firstIndex(of: light.wrappedValue)!
+        withAnimation(.easeInOut(duration: 0.35)) { light.wrappedValue = all[(i + step + all.count) % all.count] }
+    }
+
+    private func page(_ style: LightStyle) -> some View {
+        let art = YearLight(style: style, tint: tint.wrappedValue, first: firstDay, end: newYear(year + 1),
+                            active: !store.covered, score: store.dayScore)
+        let rate = VStack(spacing: 2) {
+            Text(store.yearRate, format: .percent.precision(.fractionLength(0)))
+                .font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
+            Text("年間の達成率").font(.caption)
+        }
+        return Group {
+            if style.hollow { ZStack { art; rate } } else { VStack(spacing: 4) { rate; art } }
+        }
     }
 
     private struct Selected: Identifiable { var id: Goal.ID }

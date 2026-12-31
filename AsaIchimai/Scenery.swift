@@ -259,54 +259,6 @@ struct Petals: View {
     }
 }
 
-/// 1年を1日1つの光で描く「年輪」。内側が始まりの日、外側が12月31日。
-struct YearRings: View {
-    var first: Date
-    var end: Date
-    var paused = false
-    var score: (String) -> Double?
-    @State private var appeared = Date.now
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        let days = max(daysBetween(first, end), 1)
-        let scores = (0..<days).map { score(dayKey(cal.date(byAdding: .day, value: $0, to: first)!)) }
-        let today = Date.now < first ? -1 : daysBetween(first, .now)
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || paused)) { timeline in
-            Canvas { context, size in
-                let t = timeline.date.timeIntervalSince(appeared)
-                let radius = min(size.width, size.height) / 2 - 8
-                let shown = reduceMotion ? days : Int(Double(days) * min(t / 1.6, 1))
-                for i in 0..<shown {
-                    let u = Double(i) / Double(days)
-                    let r = radius * (0.42 + 0.58 * u)
-                    let a = u * 2 * .pi * 6 - .pi / 2 + t * 0.02
-                    let p = CGPoint(x: size.width / 2 + cos(a) * r, y: size.height / 2 + sin(a) * r)
-                    let color: Color, dot: Double
-                    if let s = scores[i] {
-                        color = s > 0 ? Petals.colors[1].mix(with: Petals.colors[0], by: 1 - s) : .white.opacity(0.4)
-                        dot = s > 0 ? 2.6 + 1.8 * s : 2
-                        if s > 0 {
-                            let g = dot * (2.4 + 0.5 * sin(t * 2 + Double(i)))
-                            context.fill(Path(ellipseIn: CGRect(x: p.x - g, y: p.y - g, width: g * 2, height: g * 2)), with: .color(color.opacity(0.22)))
-                        }
-                    } else {
-                        color = .white.opacity(i < today ? 0.4 : 0.28)
-                        dot = 1.5
-                    }
-                    context.fill(Path(ellipseIn: CGRect(x: p.x - dot, y: p.y - dot, width: dot * 2, height: dot * 2)), with: .color(color))
-                    if i == today {
-                        let g = 7 + 2 * sin(t * 3)
-                        context.stroke(Path(ellipseIn: CGRect(x: p.x - g, y: p.y - g, width: g * 2, height: g * 2)), with: .color(.white), lineWidth: 1.5)
-                    }
-                }
-            }
-        }
-        .onAppear { appeared = .now }
-        .accessibilityHidden(true)
-    }
-}
-
 extension ShapeStyle where Self == Color {
     static var coral: Color { Color(red: 0.93, green: 0.40, blue: 0.42) }
 }
