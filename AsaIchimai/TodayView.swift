@@ -83,6 +83,13 @@ struct TodayView: View {
 
     private var welcome: some View {
         VStack(spacing: 16) {
+            if store.goals.isEmpty {
+                VStack(spacing: 6) {
+                    Text("君の決意").font(.system(.largeTitle, design: .rounded, weight: .heavy))
+                    Text("できた日に、光がともる。").font(.system(.headline, design: .rounded))
+                }
+                .padding(.bottom, 8)
+            }
             Text("続けたいことを、\nここから組み立てよう").font(.system(.title2, design: .rounded, weight: .bold))
             Text("目標を選んで、ペースと始める日を決めるだけです。").font(.subheadline)
             Button("目標を組み立てる") { planning = true }.mainButton()

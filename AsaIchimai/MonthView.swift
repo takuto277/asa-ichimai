@@ -136,7 +136,13 @@ private struct MonthCard: View {
         .foregroundStyle(.white)
         .frame(width: 360, height: 450)
         .overlay(alignment: .bottomTrailing) { Image(theme.mascot).resizable().scaledToFit().frame(width: 66).padding(12) }
-        .overlay(alignment: .bottomLeading) { Text("朝の一枚").font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.8)).padding(18) }
+        .overlay(alignment: .bottomLeading) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("君の決意").font(.system(size: 12, weight: .bold, design: .rounded))
+                Text("できた日に、光がともる。").font(.system(size: 9, weight: .medium, design: .rounded))
+            }
+            .foregroundStyle(.white.opacity(0.85)).padding(18)
+        }
         .background {
             Image(theme.image).resizable().scaledToFill().frame(width: 360, height: 450, alignment: .bottom)
                 .overlay(LinearGradient(colors: [Color(red: 0.05, green: 0.02, blue: 0.13).opacity(0.75), Color(red: 0.05, green: 0.02, blue: 0.13).opacity(0.5)],
