@@ -204,8 +204,8 @@ final class AppStore {
     }
 
     @discardableResult
-    func add(_ new: [Goal]) -> Bool {
-        editGoals { goals in
+    func add(_ new: [Goal], scheduleNotifications: Bool = true) -> Bool {
+        editGoals(scheduleNotifications: scheduleNotifications) { goals in
             let ids = Set(goals.map(\.id))
             let fresh = new.filter { !ids.contains($0.id) }
             guard !fresh.isEmpty else { return false }
@@ -308,7 +308,7 @@ final class AppStore {
 
     /// 全ての書き込みを最新の共有データに対する1回の取引にする。
     @discardableResult
-    private func editGoals(_ change: (inout [Goal]) -> Bool) -> Bool {
+    private func editGoals(scheduleNotifications: Bool = true, _ change: (inout [Goal]) -> Bool) -> Bool {
         if demo { return change(&goals) }
         reload()
         guard !goalReadIssue else { return false }
@@ -321,7 +321,7 @@ final class AppStore {
             goalReadIssue = false
             if changed {
                 WidgetCenter.shared.reloadAllTimelines()
-                reschedule()
+                if scheduleNotifications { reschedule() }
             }
             return changed
         } catch {

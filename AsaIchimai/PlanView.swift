@@ -27,6 +27,8 @@ struct PlanView: View {
     @State private var start = Self.defaultStart
     @State private var notify = true
     @State private var finishing = false
+    @State private var quickChoice: StarterGoal?
+    @State private var quickNotify = false
     @State private var scroll = ScrollPosition(edge: .top)
 
     /// 12月に組み立てるなら元日から、ほかの月はきょうから。
@@ -50,8 +52,13 @@ struct PlanView: View {
         }
         .tint(.white)
         .presentationDragIndicator(.visible)
-        .onAppear { store.covered = true }
+        .onAppear {
+            store.covered = true
+            if !store.goals.isEmpty { notify = store.settings.notify }
+        }
         .onDisappear { store.covered = false }
+        .interactiveDismissDisabled(finishing)
+        .disabled(finishing)
     }
 
     private var steps: some View {
@@ -70,9 +77,14 @@ struct PlanView: View {
         }
         .foregroundStyle(.white)
         .safeAreaInset(edge: .bottom) {
-            if !picked.isEmpty { nextButton.transition(.move(edge: .bottom).combined(with: .opacity)) }
+            if !picked.isEmpty || quickChoice != nil {
+                nextButton.transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .sensoryFeedback(.selection, trigger: picked.count)
+        .onChange(of: custom) { _, text in
+            if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { quickChoice = nil }
+        }
     }
 
     /// 選んだ目標もペースも残したまま、前後の段階へ移る。
@@ -83,7 +95,8 @@ struct PlanView: View {
 
     private var pickStep: some View {
         VStack(spacing: 16) {
-            Text("3つくらいまでが、続けやすい数です。").font(.subheadline)
+            if store.goals.isEmpty, picked.isEmpty, customTitle.isEmpty { starterSection }
+            Text("自分で決める目標は、3つくらいまでが続けやすい数です。").font(.subheadline)
             HStack(spacing: 10) {
                 HStack(spacing: 10) {
                     IconButton(emoji: $customEmoji)
@@ -98,6 +111,49 @@ struct PlanView: View {
             }
         }
         .transition(.move(edge: .leading).combined(with: .opacity))
+    }
+
+    /// 初回だけ、具体的な一つの行動を今日から30日始められる。
+    private var starterSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("まずは、小さな決意をひとつ").font(.headline).accessibilityAddTraits(.isHeader)
+            Text("週3回・30日。できた日に光をともそう。").font(.subheadline).opacity(0.85)
+            ForEach(StarterGoal.choices) { idea in
+                let selected = quickChoice?.id == idea.id
+                Button {
+                    withAnimation(.snappy) { quickChoice = selected ? nil : idea }
+                } label: {
+                    HStack(spacing: 12) {
+                        GoalIcon(emoji: idea.emoji, size: 32)
+                        Text(idea.title).font(.subheadline.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                            .font(.title2)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(12).frame(minHeight: 44).glass(20, interactive: true)
+                    .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.white, lineWidth: selected ? 2 : 0) }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            if let idea = quickChoice {
+                Toggle("アプリ全体の通知を使う", isOn: $quickNotify.animation())
+                    .tint(.coral).frame(minHeight: 44)
+                Text("通知はあとから設定で変えられます。").font(.caption).opacity(0.85)
+                Button("ペースや日付を自分で決める") {
+                    picked = [Draft(emoji: idea.emoji, title: idea.title, pace: idea.pace, span: idea.span)]
+                    start = cal.startOfDay(for: .now)
+                    notify = quickNotify
+                    quickChoice = nil
+                    go(pacing: true)
+                }
+                .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+            }
+        }
+        .padding(18).glass()
     }
 
     /// 書く前は枠だけ、書いたら白く塗って、押せることを示す。
@@ -119,6 +175,7 @@ struct PlanView: View {
         let on = picked.contains { $0.id == idea.id }
         return Button {
             withAnimation(.spring(duration: 0.35, bounce: 0.5)) {
+                quickChoice = nil
                 if on { picked.removeAll { $0.id == idea.id } } else { picked.append(idea) }
             }
         } label: {
@@ -154,7 +211,9 @@ struct PlanView: View {
             }
             VStack(spacing: 14) {
                 StartPicker(day: $start)
-                Toggle("「やった？」と通知する", isOn: $notify.animation()).frame(minHeight: 44)
+                Toggle("アプリ全体の通知を使う", isOn: $notify.animation()).frame(minHeight: 44)
+                Text("この設定はすべての目標に適用されます。あとから変更できます。")
+                    .font(.caption).opacity(0.85)
             }
             .tint(.coral)
             .padding(18).glass()
@@ -164,14 +223,16 @@ struct PlanView: View {
 
     private var nextButton: some View {
         Button {
-            if pacing { finish() } else {
+            if let quickChoice, !pacing { finishQuick(quickChoice) }
+            else if pacing { finish() } else {
                 addCustom() // 「足す」の押し忘れで、書いた目標が抜けないように
                 go(pacing: true)
             }
         } label: {
-            Text(pacing ? "これで始める" : "つぎへ（\(picked.count)）").frame(maxWidth: .infinity)
+            Text(quickChoice != nil && !pacing ? "きょうから30日、始める" : pacing ? "これで始める" : "つぎへ（\(picked.count)）")
+                .frame(maxWidth: .infinity)
         }
-        .mainButton()
+        .mainButton().disabled(finishing)
         .padding(.horizontal).padding(.bottom, 8)
     }
 
@@ -179,21 +240,39 @@ struct PlanView: View {
 
     private func addCustom() {
         guard !customTitle.isEmpty, !picked.contains(where: { $0.id == customTitle }) else { return }
+        quickChoice = nil
         withAnimation(.spring) { picked.append(Draft(emoji: customEmoji, title: customTitle, pace: Pace(times: 3, period: .week))) }
         custom = ""
         customEmoji = "🌟"
     }
 
+    private func finishQuick(_ idea: StarterGoal) {
+        register([idea.makeGoal()], wantsNotifications: quickNotify)
+    }
+
     private func finish() {
-        // 通知の許可を待つ間にもう一度押されても、二重に登録しない。
-        guard !finishing else { return }
-        finishing = true
         let year = Goal.year(startingOn: start)
         let goals = picked.map { Goal(year: year, title: $0.title, emoji: $0.emoji, segments: [.init(start: start, pace: $0.pace)], time: $0.time, span: $0.span) }
+        register(goals, wantsNotifications: notify)
+    }
+
+    private func register(_ goals: [Goal], wantsNotifications: Bool) {
+        // 許可待ちに登録画面を閉じたり、目標・設定を変更したりしない。
+        guard !finishing else { return }
+        finishing = true
         Task {
-            if notify { store.settings.notify = await Reminder.requestPermission() }
-            if store.add(goals) { dismiss() }
-            else { finishing = false }
+            let allowed: Bool
+            if wantsNotifications, !store.isDemo { allowed = await Reminder.requestPermission() }
+            else { allowed = wantsNotifications }
+            // 目標が保存されるまでは、現在の通知設定にも通知センターにも触れない。
+            let saved = store.add(goals, scheduleNotifications: false)
+            if let value = RegistrationNotification.preference(saved: saved, requested: wantsNotifications, allowed: allowed) {
+                store.settings.notify = value
+                store.reschedule()
+                dismiss()
+            } else {
+                finishing = false
+            }
         }
     }
 }

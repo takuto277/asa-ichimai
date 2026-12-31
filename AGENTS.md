@@ -56,7 +56,8 @@
 | `AppDelegate.swift` | 通知を長押しして答えたときの受け取り |
 | `TodayView.swift` | 「きょう」。答えるボタン、答え忘れ、期間が終わった結果 |
 | `YearView.swift` | 「1年」。いまの調子、見直しの案内、目標の一覧、広告の枠 |
-| `PlanView.swift` | 目標の組み立て(選ぶ → ペースを決める) |
+| `PlanView.swift` | 目標の組み立て(初回の小さな決意 / 選ぶ → ペースを決める) |
+| `StarterGoal.swift` | 初回に提案する具体的な小さな目標の3候補 |
 | `ReviseView.swift` | 目標の詳細と見直し案、設定画面 |
 | `GuideView.swift` | はじめて開いたときの案内 |
 | `MonthView.swift` | 月のふりかえりと、共有する画像 |
