@@ -267,13 +267,18 @@ final class AppStore {
         return specs.enumerated().map { n, s in
             var goal = Goal(year: year + 1, title: s.0, emoji: s.1, segments: [.init(start: start, pace: s.2)])
             if ended, n == 2 { goal.span = .months3 }
+            // `-short` を付けると、3つ目は20日前に始めた30日の目標になる
+            if n == 2, ProcessInfo.processInfo.arguments.contains("-short") {
+                goal.span = .days30
+                goal.segments[0].start = cal.date(byAdding: .day, value: -20, to: today)!
+            }
             // `-forgot` を付けると、1つ目は毎日の目標で3日分、2つ目は昨日の分を答え忘れている
             let forgot = ProcessInfo.processInfo.arguments.contains("-forgot") ? [3, 1, 0][n] : 0
             if forgot == 3 { goal.segments[0].pace = Pace(days: Set(1...7)) }
             for d in 0..<120 {
                 let done = noise(d * 7 + n * 131) < s.3
                 let day = cal.date(byAdding: .day, value: d, to: start)!, key = dayKey(day)
-                guard day < goal.end, d < 120 - forgot else { continue }
+                guard day >= goal.start, day < goal.end, d < 120 - forgot else { continue }
                 goal.logs[key] = .init(done: done, reason: done || n != 1 ? nil : .busy)
             }
             return goal

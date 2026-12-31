@@ -4,7 +4,15 @@ struct YearView: View {
     @Environment(AppStore.self) private var store
     @State private var planning = false
     @State private var showingSettings = false
-    @State private var selected: Goal.ID?
+    @State private var selected: Goal.ID? = {
+        #if DEBUG
+        // 画面確認用: `-tab 1 -goal 2` で、2つ目の目標を開く
+        let n = UserDefaults.standard.integer(forKey: "goal"), goals = AppStore.shared.goals
+        return goals.indices.contains(n - 1) ? goals[n - 1].id : nil
+        #else
+        return nil
+        #endif
+    }()
     @State private var reviewing = {
         #if DEBUG
         // 画面確認用: `-tab 1 -review 1` で、ふりかえりを開く
@@ -44,7 +52,9 @@ struct YearView: View {
                 }
                 if !store.finished.isEmpty {
                     Text("終わった目標").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-                    ForEach(store.finished) { GoalRow(goal: $0) }
+                    ForEach(store.finished) { goal in
+                        Button { selected = goal.id } label: { GoalRow(goal: goal) }.buttonStyle(.plain)
+                    }
                 }
                 if !store.active.isEmpty { AdSlot() }
             }
@@ -115,19 +125,8 @@ struct YearView: View {
     }
 
     private func page(_ style: LightStyle) -> some View {
-        let art = YearLight(style: style, tint: tint.wrappedValue, first: firstDay, end: newYear(year + 1),
-                            active: !store.covered, score: store.dayScore)
-        let rate = VStack(spacing: 2) {
-            Text(store.yearRate, format: .percent.precision(.fractionLength(0)))
-                .font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
-            Text("達成率").font(.caption)
-        }
-        return Group {
-            if style == .japan {
-                // 日本海の空いたところに達成率を置く
-                ZStack(alignment: .topLeading) { art; rate.padding(.top, 44).padding(.leading, 18) }
-            } else if style.hollow { ZStack { art; rate } } else { VStack(spacing: 4) { rate; art } }
-        }
+        LightPage(style: style, tint: tint.wrappedValue, first: firstDay, end: newYear(year + 1),
+                  rate: store.yearRate, active: !store.covered, score: store.dayScore)
     }
 
     private struct Selected: Identifiable { var id: Goal.ID }

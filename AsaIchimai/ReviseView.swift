@@ -10,12 +10,13 @@ struct ReviseView: View {
 
     var body: some View {
         ZStack {
-            Scenery(flowers: store.flowers)
+            Scenery(flowers: store.flowers).overlay(Color(red: 0.05, green: 0.02, blue: 0.13).opacity(0.62)).ignoresSafeArea()
             if let goal = store.goals.first(where: { $0.id == id }) {
                 ScrollView {
                     VStack(spacing: 14) {
+                        light(goal)
                         summary(goal)
-                        plans(goal)
+                        if !goal.finished() { plans(goal) }
                     }
                     .padding().padding(.top, 20)
                 }
@@ -28,12 +29,23 @@ struct ReviseView: View {
         .onDisappear { store.covered = false }
     }
 
+    /// この目標だけの光。始めた日から、期間の終わりまで。
+    private func light(_ goal: Goal) -> some View {
+        LightPage(style: store.settings.light ?? .rings, tint: store.settings.lightColor ?? .seasons,
+                  first: goal.start, end: goal.end, rate: goal.yearRate) { key in
+            goal.logs[key].map { $0.done ? 1 : 0 }
+        }
+        .frame(height: 330)
+    }
+
     private func summary(_ goal: Goal) -> some View {
         VStack(spacing: 8) {
-            Text(goal.emoji).font(.system(size: 64))
-            Text(goal.title).font(.system(.title, design: .rounded, weight: .bold))
-            Text("\(goal.pace.label)・これまで\(goal.doneCount)回").font(.subheadline)
-            if let rate = goal.recentRate() {
+            Text("\(goal.emoji) \(goal.title)").font(.system(.title2, design: .rounded, weight: .bold))
+            Text("\(goal.pace.label)・\(goal.doneCount) / \(goal.yearTarget)回").font(.subheadline).monospacedDigit()
+            Text("\(day(goal.start))〜\(day(goal.lastDay))").font(.footnote).monospacedDigit().opacity(0.85)
+            if goal.finished() {
+                EmptyView()
+            } else if let rate = goal.recentRate() {
                 Text("最近のペースは、目標の\(rate, format: .percent.precision(.fractionLength(0)))").font(.headline).padding(.top, 6)
             } else {
                 Text("2週間たつと、ペースを判定します。").font(.footnote).padding(.top, 6)
@@ -44,6 +56,8 @@ struct ReviseView: View {
         }
         .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(22).glass(30)
     }
+
+    private func day(_ date: Date) -> String { date.formatted(.dateTime.year().month().day().locale(cal.locale!)) }
 
     @ViewBuilder private func plans(_ goal: Goal) -> some View {
         let health = goal.health()

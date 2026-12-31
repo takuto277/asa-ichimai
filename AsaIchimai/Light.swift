@@ -58,6 +58,8 @@ struct YearLight: View {
             scores: (0..<days).map { score(dayKey(cal.date(byAdding: .day, value: $0, to: first)!)) },
             colors: (0..<days).map { tint.color(Double($0) / Double(days)) },
             today: Date.now < first ? -1 : daysBetween(first, .now),
+            // 30日の目標は、1日を大きく描く
+            month: days <= 31,
             places: style == .japan ? Japan.places(days) : [])
         TimelineView(.animation(minimumInterval: 1 / 24, paused: reduceMotion || !active)) { timeline in
             Canvas { context, size in
@@ -68,6 +70,34 @@ struct YearLight: View {
         .onAppear { appeared = .now }
         .onChange(of: active) { _, new in if new { appeared = .now } }
         .accessibilityHidden(true)
+    }
+}
+
+/// 光と達成率。形に合わせて、数字を空いているところに置く。
+struct LightPage: View {
+    var style: LightStyle
+    var tint: LightColor
+    var first: Date
+    var end: Date
+    var rate: Double
+    var active = true
+    var score: (String) -> Double?
+
+    var body: some View {
+        let art = YearLight(style: style, tint: tint, first: first, end: end, active: active, score: score)
+        let number = VStack(spacing: 2) {
+            Text(rate, format: .percent.precision(.fractionLength(0)))
+                .font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
+            Text("達成率").font(.caption)
+        }
+        if style == .japan {
+            // 日本海の空いたところに達成率を置く
+            ZStack(alignment: .topLeading) { art; number.padding(.top, 44).padding(.leading, 18) }
+        } else if style.hollow {
+            ZStack { art; number }
+        } else {
+            VStack(spacing: 4) { number; art }
+        }
     }
 }
 
