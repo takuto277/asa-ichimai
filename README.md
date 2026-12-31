@@ -19,5 +19,5 @@
 
 ## 動かし方
 
-Xcode 26 以降で `AsaIchimai.xcodeproj` を開き、iOS 26 以降のシミュレータで実行します。
+Xcode 27.1 で `AsaIchimai.xcodeproj` を開き、iOS 26 以降のシミュレータで実行します。
 Debug ビルドは起動引数 `-demo` で見本データを表示します(保存しません)。
