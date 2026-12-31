@@ -1,0 +1,43 @@
+name: PRスタックの隔離iOS検証（配布なし）
+on:
+  push:
+    branches:
+      - qa/verify-asa-20261231
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: "${{ matrix.name }}: Xcode 27.1 / iOS 27.1"
+    runs-on: xcode-27
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - name: base
+            ref: 0ab9f9c565a34e6add97ee59d347c123abad3b79
+          - name: pr1
+            ref: 5ec90f68ae533c83f66fb8cadee50d10850908be
+          - name: pr2
+            ref: 4af22331caf67ee35f9d65a7fa2ed58aff7746d6
+          - name: pr3
+            ref: ab5e3e001f3fc5eac2667bf519c193254fb9c4ca
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+      REF: "${{ matrix.ref }}"
+      NAME: "${{ matrix.name }}"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: exact commit・Debug/Release・見本UI
+        run: bash QAStack/verify.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: "asa-qa-${{ matrix.name }}-${{ matrix.ref }}"
+          path: "${{ runner.temp }}/asa-out"
+          retention-days: 7
+          if-no-files-found: warn
