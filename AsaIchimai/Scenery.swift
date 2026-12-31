@@ -16,7 +16,7 @@ struct Scenery: View {
     var body: some View {
         let _ = phase
         let (theme, dimmed) = (store.settings.theme ?? .auto).current
-        let dark = theme == .night || dimmed
+        let dark = theme.isNight || dimmed
         Color.clear
             .overlay(alignment: .bottom) {
                 Image(theme.image).resizable().scaledToFill()
@@ -86,6 +86,8 @@ struct Scenery: View {
             switch theme {
             case .sakura:
                 if i % 3 == 0 { Self.plum(&f, r, Self.pink) } else { Self.petal(&f, r * 1.3) }
+            case .christmas: i % 4 == 0 ? Self.star(&f, r * 1.3, Self.gold) : Self.snow(&f, r * 1.3)
+            case .winter: Self.snow(&f, r * 1.4)
             case .summer: Self.asagao(&f, r * 1.7, Self.blues[i % 3])
             case .autumn: Self.maple(&f, r * 2.2, Self.reds[i % 4])
             default: Self.plum(&f, r, i % 2 == 0 ? Self.red : .white)
@@ -107,6 +109,28 @@ struct Scenery: View {
         p.addLine(to: CGPoint(x: r * 0.3, y: -r))
         p.addQuadCurve(to: CGPoint(x: 0, y: r), control: CGPoint(x: r * 1.2, y: -r * 0.1))
         c.fill(p, with: .color(pink))
+    }
+
+    /// 6本の枝の、雪の結晶。
+    private static func snow(_ c: inout GraphicsContext, _ r: Double) {
+        var p = Path()
+        for i in 0..<6 {
+            let a = Double(i) / 6 * 2 * .pi
+            func at(_ d: Double, _ turn: Double = 0) -> CGPoint { CGPoint(x: cos(a + turn) * r * d, y: sin(a + turn) * r * d) }
+            p.move(to: .zero); p.addLine(to: at(1))
+            p.move(to: at(0.85, 0.38)); p.addLine(to: at(0.55)); p.addLine(to: at(0.85, -0.38))
+        }
+        c.stroke(p, with: .color(.white), style: .init(lineWidth: r * 0.17, lineCap: .round))
+    }
+
+    private static func star(_ c: inout GraphicsContext, _ r: Double, _ color: Color) {
+        var p = Path()
+        p.addLines((0..<10).map { i in
+            let a = (Double(i) / 10 * 2 - 0.5) * .pi, d = i % 2 == 0 ? r : r * 0.45
+            return CGPoint(x: cos(a) * d, y: sin(a) * d)
+        })
+        p.closeSubpath()
+        c.fill(p, with: .color(color))
     }
 
     private static func asagao(_ c: inout GraphicsContext, _ r: Double, _ color: Color) {

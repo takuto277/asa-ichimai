@@ -154,7 +154,7 @@ struct SettingsView: View {
                     Picker("1年の光の色", selection: Binding(get: { store.settings.lightColor ?? .seasons }, set: { store.settings.lightColor = $0 })) {
                         ForEach(LightColor.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
-                } footer: { Text("背景の「おまかせ」は季節で変わります。12〜2月は新年、3〜5月は桜、6〜8月は夏、9〜11月は紅葉です。") }
+                } footer: { Text("背景の「おまかせ」は季節で変わります。12月はクリスマス、26日から1月6日までは新年、2月までは冬、3〜5月は桜、6〜8月は夏、9〜11月は紅葉です。") }
                 Section {
                     Toggle("「やった？」と通知する", isOn: Binding(get: { store.settings.notify }, set: change))
                     if store.settings.notify {
