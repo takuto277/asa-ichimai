@@ -40,7 +40,10 @@ struct ReviseView: View {
 
     private func summary(_ goal: Goal) -> some View {
         VStack(spacing: 8) {
-            Text("\(goal.emoji) \(goal.title)").font(.system(.title2, design: .rounded, weight: .bold))
+            HStack(spacing: 8) {
+                GoalIcon(emoji: goal.emoji, size: 28)
+                Text(goal.title).font(.system(.title2, design: .rounded, weight: .bold))
+            }
             Text("\(goal.pace.label)・\(goal.doneCount) / \(goal.yearTarget)回").font(.subheadline).monospacedDigit()
             Text("\(day(goal.start))〜\(day(goal.lastDay))").font(.footnote).monospacedDigit().opacity(0.85)
             if goal.finished() {

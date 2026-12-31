@@ -12,20 +12,22 @@ struct PlanView: View {
     }
 
     private static let ideas: [Draft] = [
-        ("🏃", "体を動かす", 3, Pace.Period.week), ("📖", "本を読む", 3, .week), ("🎧", "語学を10分", 5, .week),
-        ("🌙", "早めに寝る", 5, .week), ("🍳", "自炊する", 3, .week), ("✍️", "日記を書く", 3, .week),
-        ("🧹", "1か所片付ける", 1, .week), ("💰", "家計を見直す", 1, .month), ("🎨", "作品をつくる", 1, .month),
-        ("🗺️", "新しい場所へ行く", 1, .month), ("🧘", "深呼吸の時間", 7, .week), ("💌", "大切な人に連絡", 2, .month),
+        ("🏃", "運動する", 3, Pace.Period.week), ("🥗", "食事をととのえる", 5, .week), ("💰", "貯金する", 1, .month),
+        ("🌙", "早寝早起き", 5, .week), ("📖", "本を読む", 3, .week), ("✏️", "勉強する", 3, .week),
+        ("🎧", "語学を学ぶ", 3, .week), ("🧹", "部屋を片付ける", 1, .week), ("📵", "スマホを減らす", 5, .week),
+        ("🍳", "自炊する", 3, .week), ("👪", "大切な人と過ごす", 2, .month), ("🎨", "趣味を楽しむ", 1, .week),
     ].map { Draft(emoji: $0.0, title: $0.1, pace: Pace(times: $0.2, period: $0.3)) }
 
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var picked: [Draft] = []
     @State private var custom = ""
+    @State private var customEmoji = "🌟"
     @State private var pacing = false
     @State private var start = Self.defaultStart
     @State private var notify = true
     @State private var finishing = false
+    @State private var scroll = ScrollPosition(edge: .top)
 
     /// 12月に組み立てるなら元日から、ほかの月はきょうから。
     private static var defaultStart: Date {
@@ -34,42 +36,83 @@ struct PlanView: View {
     }
 
     var body: some View {
+        NavigationStack {
+            steps
+                .toolbar {
+                    if pacing {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("目標を選び直す", systemImage: "chevron.left") { go(pacing: false) }
+                        }
+                    }
+                }
+                .toolbarBackground(.hidden, for: .navigationBar)
+                .navigationBarTitleDisplayMode(.inline)
+        }
+        .tint(.white)
+        .presentationDragIndicator(.visible)
+        .onAppear { store.covered = true }
+        .onDisappear { store.covered = false }
+    }
+
+    private var steps: some View {
         ZStack {
             Scenery(flowers: picked.count * 6)
             ScrollView {
                 VStack(spacing: 20) {
                     Text(pacing ? "ペースを決めよう" : "どんな1年にする？")
-                        .font(.system(.title, design: .rounded, weight: .bold)).padding(.top, 28)
+                        .font(.system(.title, design: .rounded, weight: .bold)).padding(.top, pacing ? 0 : 20)
                     if pacing { paceStep } else { pickStep }
                 }
                 .padding().padding(.bottom, 90)
             }
             .scrollIndicators(.hidden)
+            .scrollPosition($scroll)
         }
         .foregroundStyle(.white)
         .safeAreaInset(edge: .bottom) {
             if !picked.isEmpty { nextButton.transition(.move(edge: .bottom).combined(with: .opacity)) }
         }
         .sensoryFeedback(.selection, trigger: picked.count)
-        .presentationDragIndicator(.visible)
-        .onAppear { store.covered = true }
-        .onDisappear { store.covered = false }
+    }
+
+    /// 選んだ目標もペースも残したまま、前後の段階へ移る。
+    private func go(pacing next: Bool) {
+        withAnimation(.spring(duration: 0.5)) { pacing = next }
+        scroll.scrollTo(edge: .top)
     }
 
     private var pickStep: some View {
         VStack(spacing: 16) {
             Text("3つくらいまでが、続けやすい数です。").font(.subheadline)
-            HStack {
-                TextField("自分で書く", text: $custom, prompt: Text("自分で書く").foregroundStyle(.white.opacity(0.75)))
-                    .submitLabel(.done).onSubmit(addCustom)
-                Button("足す", action: addCustom).fontWeight(.bold).frame(minWidth: 44, minHeight: 44).disabled(customTitle.isEmpty).opacity(customTitle.isEmpty ? 0.45 : 1)
+            HStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    IconButton(emoji: $customEmoji)
+                    TextField("自分で書く", text: $custom, prompt: Text("自分で書く").foregroundStyle(.white.opacity(0.75)))
+                        .submitLabel(.done).onSubmit(addCustom).frame(minHeight: 56)
+                }
+                .padding(.leading, 8).padding(.trailing, 14).glass(20)
+                addButton
             }
-            .padding(.horizontal, 18).padding(.vertical, 6).glass(20)
             LazyVGrid(columns: [GridItem(), GridItem()], spacing: 12) {
                 ForEach(picked.filter { p in !Self.ideas.contains { $0.id == p.id } } + Self.ideas) { idea in chip(idea) }
             }
         }
         .transition(.move(edge: .leading).combined(with: .opacity))
+    }
+
+    /// 書く前は枠だけ、書いたら白く塗って、押せることを示す。
+    private var addButton: some View {
+        let ready = !customTitle.isEmpty
+        return Button(action: addCustom) {
+            Label("足す", systemImage: "plus").font(.headline)
+                .foregroundStyle(ready ? Color(red: 0.75, green: 0.12, blue: 0.2) : .white)
+                .padding(.horizontal, 20).frame(minHeight: 56)
+                .background(.white.opacity(ready ? 1 : 0.16), in: .rect(cornerRadius: 20))
+                .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.7), lineWidth: 1.5) }
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain).disabled(!ready).fixedSize()
+        .animation(.snappy, value: ready)
     }
 
     private func chip(_ idea: Draft) -> some View {
@@ -80,10 +123,10 @@ struct PlanView: View {
             }
         } label: {
             VStack(spacing: 6) {
-                Text(idea.emoji).font(.system(size: 34)).scaleEffect(on ? 1.2 : 1)
+                GoalIcon(emoji: picked.first { $0.id == idea.id }?.emoji ?? idea.emoji, size: 38).scaleEffect(on ? 1.2 : 1)
                 Text(idea.title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .frame(maxWidth: .infinity).frame(height: 96).glass(22, interactive: true)
+            .frame(maxWidth: .infinity).frame(height: 104).glass(22, interactive: true)
             .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(.white, lineWidth: on ? 3 : 0) }
             .overlay(alignment: .topTrailing) {
                 if on { Image(systemName: "checkmark.circle.fill").padding(10).transition(.scale) }
@@ -97,7 +140,10 @@ struct PlanView: View {
         VStack(spacing: 14) {
             ForEach($picked) { $draft in
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("\(draft.emoji) \(draft.title)").font(.headline)
+                    HStack(spacing: 10) {
+                        IconButton(emoji: $draft.emoji)
+                        Text(draft.title).font(.headline)
+                    }
                     PacePicker(pace: $draft.pace)
                     SpanPicker(span: $draft.span, start: start)
                     if notify {
@@ -118,7 +164,10 @@ struct PlanView: View {
 
     private var nextButton: some View {
         Button {
-            if pacing { finish() } else { withAnimation(.spring(duration: 0.5)) { pacing = true } }
+            if pacing { finish() } else {
+                addCustom() // 「足す」の押し忘れで、書いた目標が抜けないように
+                go(pacing: true)
+            }
         } label: {
             Text(pacing ? "これで始める" : "つぎへ（\(picked.count)）").frame(maxWidth: .infinity)
         }
@@ -130,8 +179,9 @@ struct PlanView: View {
 
     private func addCustom() {
         guard !customTitle.isEmpty, !picked.contains(where: { $0.id == customTitle }) else { return }
-        withAnimation(.spring) { picked.append(Draft(emoji: "🌟", title: customTitle, pace: Pace(times: 3, period: .week))) }
+        withAnimation(.spring) { picked.append(Draft(emoji: customEmoji, title: customTitle, pace: Pace(times: 3, period: .week))) }
         custom = ""
+        customEmoji = "🌟"
     }
 
     private func finish() {

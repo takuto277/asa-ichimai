@@ -220,7 +220,7 @@ private struct GoalRow: View {
                 Circle().stroke(.white.opacity(0.2), lineWidth: 6)
                 Circle().trim(from: 0, to: shown)
                     .stroke(goal.health().color, style: .init(lineWidth: 6, lineCap: .round)).rotationEffect(.degrees(-90))
-                Text(goal.emoji).font(.title2)
+                GoalIcon(emoji: goal.emoji, size: 23)
             }
             .frame(width: 58, height: 58)
             VStack(alignment: .leading, spacing: 4) {

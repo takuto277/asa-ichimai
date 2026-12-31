@@ -100,7 +100,7 @@ struct GuideView: View {
                 .tracked(buddyPlace).padding(.vertical, 20)
             Text("光 \(Self.lights[shown])こ").font(.system(.title3, design: .rounded, weight: .bold)).monospacedDigit().contentTransition(.numericText())
             HStack(spacing: 14) {
-                Text("📖").font(.system(size: 34)).accessibilityHidden(true)
+                GoalIcon(emoji: "📖")
                 VStack(alignment: .leading, spacing: 3) {
                     Text("本を読む").font(.headline)
                     Text(tries < Growth.steps.count ? "ためしに、押してみて" : "ここまで育ちます").font(.subheadline).opacity(0.85)

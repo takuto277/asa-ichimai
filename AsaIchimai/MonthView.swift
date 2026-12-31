@@ -170,7 +170,7 @@ private struct MonthCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(items.prefix(3), id: \.goal.id) { item in
                     HStack(spacing: 8) {
-                        Text(item.goal.emoji)
+                        GoalIcon(emoji: item.goal.emoji, size: 14)
                         Text(item.goal.title).fontWeight(.semibold).lineLimit(1)
                         Text("\(item.done) / \(item.target)回").monospacedDigit().opacity(0.85).fixedSize()
                     }
@@ -183,7 +183,7 @@ private struct MonthCard: View {
             HStack(spacing: 16) {
                 ForEach(items.prefix(5), id: \.goal.id) { item in
                     VStack(spacing: 2) {
-                        Text(item.goal.emoji).font(.system(size: 26))
+                        GoalIcon(emoji: item.goal.emoji, size: 26)
                         Text("\(item.done) / \(item.target)").font(.system(size: 12)).monospacedDigit().opacity(0.85)
                     }
                 }

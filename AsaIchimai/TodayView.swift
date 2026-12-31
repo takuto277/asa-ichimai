@@ -112,7 +112,7 @@ struct TodayView: View {
         let name = Span.name(goal.span, from: goal.start)
         return VStack(spacing: 12) {
             BuddyView(growth: store.growth, happy: true, size: 120).padding(.vertical, 8)
-            Text("\(goal.emoji) 「\(goal.title)」\(goal.span?.rawValue ?? "この1年")、おつかれさま").font(.system(.title3, design: .rounded, weight: .bold))
+            Text("「\(goal.title)」\(goal.span?.rawValue ?? "この1年")、おつかれさま").font(.system(.title3, design: .rounded, weight: .bold))
             Text(goal.yearRate, format: .percent.precision(.fractionLength(0)))
                 .font(.system(size: 48, weight: .bold, design: .rounded)).monospacedDigit()
             Text(goal.doneCount > goal.yearTarget ? "目標の\(goal.yearTarget)回をこえて、\(goal.doneCount)回できました。"
@@ -160,7 +160,7 @@ struct TodayView: View {
             VStack(spacing: 4) {
                 ForEach(items) { goal in
                     HStack(spacing: 12) {
-                        Text(goal.emoji).font(.title2)
+                        GoalIcon(emoji: goal.emoji, size: 24)
                         Text(goal.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                         Spacer(minLength: 0)
                         AnswerButtons(title: "\(name)、\(goal.title)", log: goal.logs[dayKey(day)], asking: true, size: 44,
@@ -224,7 +224,7 @@ private struct TodayRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Text(goal.emoji).font(.system(size: 34))
+            GoalIcon(emoji: goal.emoji)
             VStack(alignment: .leading, spacing: 3) {
                 Text(goal.title).font(.headline).lineLimit(2)
                 Text(note).font(.subheadline).monospacedDigit().opacity(0.85).contentTransition(.numericText())
