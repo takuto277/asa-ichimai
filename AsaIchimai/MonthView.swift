@@ -74,7 +74,7 @@ struct MonthView: View {
     private func render() {
         let renderer = ImageRenderer(content: MonthCard(
             title: title, theme: (store.settings.theme ?? .auto).forMonth(month), style: style, tint: store.settings.lightColor ?? .seasons,
-            month: month, items: store.review(of: month), showNames: showNames, photo: store.photo, score: store.dayScore))
+            month: month, items: store.review(of: month), showNames: showNames, photo: store.photo, mode: store.settings.photoMode ?? .color, score: store.dayScore))
         renderer.scale = 3
         renderer.isOpaque = true
         saved = nil
@@ -108,6 +108,7 @@ private struct MonthCard: View {
     let items: [(goal: Goal, done: Int, target: Int)]
     let showNames: Bool
     let photo: PhotoLight?
+    let mode: PhotoMode
     let score: (String) -> Double?
 
     private var rate: Double {
@@ -146,7 +147,7 @@ private struct MonthCard: View {
         .environment(\.dynamicTypeSize, .large)
     }
 
-    private var light: some View { MonthLight(style: style, tint: tint, month: month, photo: photo, score: score) }
+    private var light: some View { MonthLight(style: style, tint: tint, month: month, photo: photo, mode: mode, rate: rate, score: score) }
 
     private var number: some View {
         VStack(spacing: 0) {

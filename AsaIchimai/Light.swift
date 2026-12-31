@@ -47,6 +47,8 @@ struct YearLight: View {
     var first: Date
     var end: Date
     var photo: PhotoLight?
+    var mode = PhotoMode.color
+    var rate = 0.0
     /// シートで隠れている間は止める。
     var active = true
     var score: (String) -> Double?
@@ -63,7 +65,7 @@ struct YearLight: View {
             // 30日の目標は、1日を大きく描く
             month: days <= 31,
             places: style == .japan ? Japan.places(days) : style == .photo ? photo?.places(days) ?? [] : [],
-            photo: style == .photo ? photo : nil)
+            photo: style == .photo ? photo : nil, mode: mode, rate: rate)
         TimelineView(.animation(minimumInterval: 1 / 24, paused: reduceMotion || !active)) { timeline in
             Canvas { context, size in
                 let t = reduceMotion ? 60 : timeline.date.timeIntervalSince(appeared)
@@ -84,11 +86,12 @@ struct LightPage: View {
     var end: Date
     var rate: Double
     var photo: PhotoLight?
+    var mode = PhotoMode.color
     var active = true
     var score: (String) -> Double?
 
     var body: some View {
-        let art = YearLight(style: style, tint: tint, first: first, end: end, photo: photo, active: active, score: score)
+        let art = YearLight(style: style, tint: tint, first: first, end: end, photo: photo, mode: mode, rate: rate, active: active, score: score)
         let number = VStack(spacing: 2) {
             Text(rate, format: .percent.precision(.fractionLength(0)))
                 .font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
@@ -111,6 +114,8 @@ struct MonthLight: View {
     var tint: LightColor
     var month: Date
     var photo: PhotoLight?
+    var mode = PhotoMode.color
+    var rate = 0.0
     var score: (String) -> Double?
 
     var body: some View {
@@ -122,7 +127,7 @@ struct MonthLight: View {
             colors: (0..<days).map { tint.color(Double($0) / Double(days)) },
             today: interval.end <= .now ? days : daysBetween(interval.start, .now), month: true,
             places: style == .japan ? Japan.places(days) : style == .photo ? photo?.places(days) ?? [] : [],
-            photo: style == .photo ? photo : nil)
+            photo: style == .photo ? photo : nil, mode: mode, rate: rate)
         Canvas { context, size in art.draw(context, size, 60) }
     }
 }
@@ -137,14 +142,16 @@ private struct LightArt {
     /// 日本列島と写真の、1日ごとの場所。
     var places: [CGPoint] = []
     var photo: PhotoLight?
+    var mode = PhotoMode.color
+    var rate = 0.0
     private var days: Int { scores.count }
 
-    func draw(_ context: GraphicsContext, _ size: CGSize, _ t: Double) {
+    @MainActor func draw(_ context: GraphicsContext, _ size: CGSize, _ t: Double) {
         let u = min(t / 2.2, 1)
         let shown = Int(Double(days) * (1 - pow(1 - u, 2)))
         if style == .photo {
-            guard places.count == days else { return }
-            picture(context, size, u)
+            picture(context, size, t)
+            guard mode != .color, places.count == days else { return }
         }
         if month, style == .flower { return petals(context, size) }
         if style == .ridges { return ridges(context, size, t, shown) }
@@ -292,13 +299,30 @@ private struct LightArt {
         return CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h)
     }
 
-    private func picture(_ context: GraphicsContext, _ size: CGSize, _ grow: Double) {
+    /// 開くと、白黒の写真に、達成率の分だけ色がもどってくる。
+    @MainActor private func picture(_ context: GraphicsContext, _ size: CGSize, _ t: Double) {
         guard let photo else { return }
         var c = context
         let box = frame(size)
-        c.opacity = grow
-        c.clip(to: Path(roundedRect: box, cornerRadius: 22))
-        c.draw(Image(uiImage: photo.image), in: box)
+        let edge = Path(roundedRect: box, cornerRadius: 22)
+        c.clip(to: edge)
+        c.opacity = min(t / 0.5, 1)
+        c.draw(Image(uiImage: photo.gray), in: box)
+        guard mode != .light else { return }
+        c.opacity = min(max(t - 0.6, 0) / 1.8, 1)
+        c.draw(Image(uiImage: photo.colored(rate)), in: box)
+        // 色と光を重ねるときは、光が見えるように少し暗くする
+        if mode == .both { c.fill(edge, with: .color(.black.opacity(0.35))) }
+        guard rate >= 1 else { return }
+        // 全部の色がそろったら、金のふちと、ときどき走るきらめき
+        let gold = Color(red: 1, green: 0.86, blue: 0.5)
+        c.stroke(edge, with: .color(gold), lineWidth: 5)
+        if !month {
+            let x = box.minX + box.width * ((max(t - 2.4, 0) / 1.6).truncatingRemainder(dividingBy: 3.5) * 1.6 - 0.4)
+            c.blendMode = .plusLighter
+            c.fill(edge, with: .linearGradient(Gradient(colors: [.white.opacity(0), .white.opacity(0.45), .white.opacity(0)]),
+                                               startPoint: CGPoint(x: x - 50, y: box.minY), endPoint: CGPoint(x: x + 50, y: box.minY + 40)))
+        }
     }
 
     // MARK: 日本列島

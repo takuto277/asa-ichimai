@@ -89,6 +89,10 @@ struct YearView: View {
         Binding(get: { store.settings.lightColor ?? .seasons }, set: { store.settings.lightColor = $0 })
     }
 
+    private var mode: Binding<PhotoMode> {
+        Binding(get: { store.settings.photoMode ?? .color }, set: { store.settings.photoMode = $0 })
+    }
+
     /// 1年の光。左右に送るか、下のメニューで形と色を選ぶ。
     private var lights: some View {
         VStack(spacing: 10) {
@@ -132,7 +136,7 @@ struct YearView: View {
                     Text("写真から光の場所を探しています")
                 } else {
                     Image(systemName: "person.crop.rectangle").font(.system(size: 54, weight: .light))
-                    Text("好きな写真を選ぶと、輪郭や目に\n1日ずつ光がともります。").multilineTextAlignment(.center)
+                    Text("好きな写真を選ぶと、白黒の写真に\n達成率の分だけ色がもどります。").multilineTextAlignment(.center)
                     PhotosPicker("写真を選ぶ", selection: $picked, matching: .images).mainButton()
                     Text("写真は、このiPhoneの中だけで使います。").font(.caption).opacity(0.85)
                     if unreadable { Text("この写真は使えませんでした。ほかの写真をお試しください。").font(.footnote) }
@@ -147,6 +151,10 @@ struct YearView: View {
 
     private var photoMenu: some View {
         HStack(spacing: 10) {
+            Menu {
+                Picker("見せ方", selection: mode) { ForEach(PhotoMode.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+            } label: { Label(mode.wrappedValue.rawValue, systemImage: "paintpalette") }
+            .accessibilityLabel("写真の見せ方")
             PhotosPicker(selection: $picked, matching: .images) { Text(reading ? "読み込み中…" : "写真を変える") }.disabled(reading)
             Button("写真を外す") { withAnimation { store.removePhoto() } }
         }
@@ -174,7 +182,7 @@ struct YearView: View {
 
     private func page(_ style: LightStyle) -> some View {
         LightPage(style: style, tint: tint.wrappedValue, first: firstDay, end: newYear(year + 1),
-                  rate: store.yearRate, photo: store.photo, active: !store.covered, score: store.dayScore)
+                  rate: store.yearRate, photo: store.photo, mode: mode.wrappedValue, active: !store.covered, score: store.dayScore)
     }
 
     private struct Selected: Identifiable { var id: Goal.ID }

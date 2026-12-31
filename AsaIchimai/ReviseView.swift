@@ -32,7 +32,7 @@ struct ReviseView: View {
     /// この目標だけの光。始めた日から、期間の終わりまで。
     private func light(_ goal: Goal) -> some View {
         LightPage(style: store.light, tint: store.settings.lightColor ?? .seasons,
-                  first: goal.start, end: goal.end, rate: goal.yearRate, photo: store.photo) { key in
+                  first: goal.start, end: goal.end, rate: goal.yearRate, photo: store.photo, mode: store.settings.photoMode ?? .color) { key in
             goal.logs[key].map { $0.done ? 1 : 0 }
         }
         .frame(height: 330)

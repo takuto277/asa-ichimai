@@ -14,6 +14,7 @@ struct Settings: Codable {
     var theme: Theme?
     var light: LightStyle?
     var lightColor: LightColor?
+    var photoMode: PhotoMode?
     /// ふりかえりを見た月("2027-01")。
     var reviewed: String?
 }
@@ -44,13 +45,14 @@ final class AppStore {
             // 画面確認用: `-light 木 -tint 金`
             settings.light = UserDefaults.standard.string(forKey: "light").flatMap(LightStyle.init)
             settings.lightColor = UserDefaults.standard.string(forKey: "tint").flatMap(LightColor.init)
+            settings.photoMode = UserDefaults.standard.string(forKey: "mode").flatMap(PhotoMode.init)
             // 画面確認用: `-photo 画像のパス -light 写真`
             if let path = UserDefaults.standard.string(forKey: "photo"), let data = FileManager.default.contents(atPath: path) {
                 Task {
                     guard let made = await PhotoLight.make(from: data) else { return }
                     // シミュレータは顔をうまく読めないので、Macで拾った点があれば使う
                     let spots = FileManager.default.contents(atPath: path + ".json").flatMap { try? JSONDecoder().decode([Spot].self, from: $0) }
-                    photo = spots.map { PhotoLight(image: made.image, spots: $0) } ?? made
+                    photo = spots.flatMap { PhotoLight(image: made.image, spots: $0) } ?? made
                 }
             }
             return
@@ -89,6 +91,10 @@ final class AppStore {
     var toAsk: [Goal] { active.filter { $0.asks(on: .now) } }
     var needsReview: [Goal] { active.filter { [.review, .great].contains($0.health()) } }
     var yearRate: Double {
+        #if DEBUG
+        // 画面確認用: `-rate 0.6`
+        if demo, let rate = UserDefaults.standard.string(forKey: "rate").flatMap(Double.init) { return rate }
+        #endif
         let counted = active + finished
         return counted.isEmpty ? 0 : counted.map(\.yearRate).reduce(0, +) / Double(counted.count)
     }
