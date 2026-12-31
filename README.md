@@ -15,7 +15,7 @@
 
 はじめて開くと、キャラ選びと使い方の短い案内が出ます。
 
-自動アップロードは [docs/ci.md](docs/ci.md)、紹介動画の資料は [docs/promo.md](docs/promo.md)、記録の扱いは [プライバシーポリシー](docs/privacy.md)、設計の理由と広告の方針は [docs/design.md](docs/design.md) にあります。
+AIエージェント向けの作業ルールとコードの地図は [AGENTS.md](AGENTS.md)、自動アップロードは [docs/ci.md](docs/ci.md)、紹介動画の資料は [docs/promo.md](docs/promo.md)、記録の扱いは [プライバシーポリシー](docs/privacy.md)、設計の理由と広告の方針は [docs/design.md](docs/design.md) にあります。
 
 ## 動かし方
 
