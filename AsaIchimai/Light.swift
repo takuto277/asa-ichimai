@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 1年の光の形。1日が1つの光になる。
 enum LightStyle: String, Codable, CaseIterable {
-    case rings = "年輪", flower = "花", tree = "木", river = "天の川", ridges = "山なみ"
+    case rings = "年輪", flower = "花", tree = "木", river = "天の川", ridges = "山なみ", japan = "日本列島"
 
     var icon: String {
         switch self {
@@ -11,6 +11,7 @@ enum LightStyle: String, Codable, CaseIterable {
         case .tree: "tree"
         case .river: "sparkles"
         case .ridges: "mountain.2"
+        case .japan: "map"
         }
     }
 
@@ -56,7 +57,8 @@ struct YearLight: View {
             style: style,
             scores: (0..<days).map { score(dayKey(cal.date(byAdding: .day, value: $0, to: first)!)) },
             colors: (0..<days).map { tint.color(Double($0) / Double(days)) },
-            today: Date.now < first ? -1 : daysBetween(first, .now))
+            today: Date.now < first ? -1 : daysBetween(first, .now),
+            places: style == .japan ? Japan.places(days) : [])
         TimelineView(.animation(minimumInterval: 1 / 24, paused: reduceMotion || !active)) { timeline in
             Canvas { context, size in
                 let t = reduceMotion ? 60 : timeline.date.timeIntervalSince(appeared)
@@ -83,7 +85,8 @@ struct MonthLight: View {
             style: style,
             scores: (0..<days).map { score(dayKey(cal.date(byAdding: .day, value: $0, to: interval.start)!)) },
             colors: (0..<days).map { tint.color(Double($0) / Double(days)) },
-            today: interval.end <= .now ? days : daysBetween(interval.start, .now), month: true)
+            today: interval.end <= .now ? days : daysBetween(interval.start, .now), month: true,
+            places: style == .japan ? Japan.places(days) : [])
         Canvas { context, size in art.draw(context, size, 60) }
     }
 }
@@ -95,6 +98,8 @@ private struct LightArt {
     let today: Int
     /// 1か月だけを大きく描く。
     var month = false
+    /// 日本列島の、1日ごとの場所。
+    var places: [CGPoint] = []
     private var days: Int { scores.count }
 
     func draw(_ context: GraphicsContext, _ size: CGSize, _ t: Double) {
@@ -104,6 +109,7 @@ private struct LightArt {
         if style == .ridges { return ridges(context, size, t, shown) }
         if style == .tree { branches(context, size, t, u) }
         if style == .river { dust(context, size, t) }
+        if style == .japan { coast(context, size, u) }
 
         let points = (0..<shown).map { point($0, size, t) }
         var light = context
@@ -173,13 +179,15 @@ private struct LightArt {
                            y: h * (0.8 - 0.6 * u) + sin(u * 2 * .pi) * h * 0.13 + across + sin(t * 0.5 + Double(i)) * 1.5)
         case .ridges:
             return .zero
+        case .japan:
+            return places[i].applying(Japan.fit(size))
         }
     }
 
     // MARK: つなぐ糸
 
     private func threads(_ c: GraphicsContext, _ points: [CGPoint]) {
-        guard style != .tree else { return }
+        guard style != .tree, style != .japan else { return }
         // 天の川は、近い日どうしを星座のように結ぶ
         let reach = style == .river ? (month ? 31 : 2) : 1
         var last: Int?
@@ -229,6 +237,20 @@ private struct LightArt {
             p.addQuadCurve(to: CGPoint(x: b.to.x + sway(b.to.y, h, t), y: b.to.y), control: b.bend)
             c.stroke(p.trimmedPath(from: 0, to: min(max(grow * 2 - Double(k) / 12, 0.001), 1)),
                      with: .color(bark.opacity(0.2 + 0.6 * filled)), style: .init(lineWidth: 1.4 + 1.6 * filled, lineCap: .round))
+        }
+    }
+
+    // MARK: 日本列島
+
+    private func coast(_ context: GraphicsContext, _ size: CGSize, _ grow: Double) {
+        var c = context
+        c.blendMode = .plusLighter
+        for island in Japan.islands {
+            let path = Japan.path(island).applying(Japan.fit(size))
+            c.fill(path, with: .color(.white.opacity(0.07 * grow)))
+            let line = path.trimmedPath(from: 0, to: max(grow, 0.001))
+            c.stroke(line, with: .color(.white.opacity(0.1)), style: .init(lineWidth: 4, lineJoin: .round))
+            c.stroke(line, with: .color(.white.opacity(0.5)), style: .init(lineWidth: 0.8, lineJoin: .round))
         }
     }
 

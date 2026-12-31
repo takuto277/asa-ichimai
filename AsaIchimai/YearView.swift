@@ -123,7 +123,10 @@ struct YearView: View {
             Text("達成率").font(.caption)
         }
         return Group {
-            if style.hollow { ZStack { art; rate } } else { VStack(spacing: 4) { rate; art } }
+            if style == .japan {
+                // 日本海の空いたところに達成率を置く
+                ZStack(alignment: .topLeading) { art; rate.padding(.top, 44).padding(.leading, 18) }
+            } else if style.hollow { ZStack { art; rate } } else { VStack(spacing: 4) { rate; art } }
         }
     }
 

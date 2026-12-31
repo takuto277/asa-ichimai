@@ -115,7 +115,9 @@ private struct MonthCard: View {
     var body: some View {
         VStack(spacing: 10) {
             Text("\(title)のふりかえり").font(.system(size: 17, weight: .bold, design: .rounded))
-            if style.hollow {
+            if style == .japan {
+                ZStack(alignment: .topLeading) { light; number.padding(.top, 24) }.frame(height: 232)
+            } else if style.hollow {
                 ZStack { light; number }.frame(height: 232)
             } else {
                 number
