@@ -3,9 +3,12 @@ import SwiftUI
 /// いま続けている目標だけを並べる。右のボタンで、その場で答えられる。
 struct TodayView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.scenePhase) private var phase
     @State private var burst = Date.distantPast
     @State private var doneTick = 0
     @State private var missed: (id: Goal.ID, key: String)?
+    /// いま答えた「答え忘れ」。取り消せるように、画面を離れるまで残す。
+    @State private var late: [Goal.ID: Set<Date>] = [:]
     @State private var planning = false
     @State private var showingCard = false
 
@@ -13,13 +16,18 @@ struct TodayView: View {
         ScrollView {
             VStack(spacing: 14) {
                 header
+                ForEach(store.toCelebrate) { finish($0) }
                 if store.active.isEmpty {
                     welcome
+                    ForEach(lateDays, id: \.self) { lateSection($0) }
                 } else {
+                    let late = lateDays
+                    if !late.isEmpty { dayTitle("きょう", .now) }
                     ForEach(store.active) { goal in
-                        TodayRow(goal: goal, undo: { undo(goal) }) { answer(goal, $0) }
-                        if let missed, missed.id == goal.id { reasonPicker(missed.id, missed.key) }
+                        TodayRow(goal: goal, undo: { undo(goal, .now) }) { answer(goal, .now, $0) }
+                        if let missed, missed.id == goal.id, missed.key == dayKey(.now) { reasonPicker(missed.id, missed.key) }
                     }
+                    ForEach(late, id: \.self) { lateSection($0) }
                     if store.active.allSatisfy({ $0.start > .now }) {
                         Button("きょうから始める") { withAnimation { store.startToday() } }.mainButton().padding(.top, 10)
                     }
@@ -32,6 +40,7 @@ struct TodayView: View {
         .foregroundStyle(.white)
         .overlay { if burst != .distantPast { Petals(start: burst).ignoresSafeArea() } }
         .sensoryFeedback(.success, trigger: doneTick)
+        .onChange(of: phase) { _, new in if new == .background { late = [:] } }
         .sheet(isPresented: $planning) { PlanView() }
         .sheet(isPresented: $showingCard) { MorningCardView() }
     }
@@ -57,7 +66,7 @@ struct TodayView: View {
     }
 
     private var headline: String {
-        if store.active.isEmpty { return "はじめまして" }
+        if store.active.isEmpty { return store.goals.isEmpty ? "はじめまして" : "つぎは、なにをする？" }
         if let start = store.active.map(\.start).min(), start > .now { return "はじまりまで、あと\(max(daysBetween(.now, start), 1))日" }
         return store.toAsk.isEmpty ? "きょうも、おつかれさま" : "きょうは、できた？"
     }
@@ -70,7 +79,31 @@ struct TodayView: View {
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity).padding(28).glass(30)
-        .padding(.top, 120)
+        .padding(.top, store.toCelebrate.isEmpty ? 120 : 0)
+    }
+
+    /// 期間が終わった目標の結果と、つぎの一歩。
+    private func finish(_ goal: Goal) -> some View {
+        let name = Span.name(goal.span, from: goal.start)
+        return VStack(spacing: 12) {
+            Text(goal.emoji).font(.system(size: 52))
+            Text("「\(goal.title)」\(goal.span?.rawValue ?? "この1年")、おつかれさま").font(.system(.title3, design: .rounded, weight: .bold))
+            Text(goal.yearRate, format: .percent.precision(.fractionLength(0)))
+                .font(.system(size: 48, weight: .bold, design: .rounded)).monospacedDigit()
+            Text(goal.doneCount > goal.yearTarget ? "目標の\(goal.yearTarget)回をこえて、\(goal.doneCount)回できました。"
+                 : "\(goal.yearTarget)回のうち、\(goal.doneCount)回できました。").font(.subheadline)
+            Button("もう一度、\(name)") { withAnimation(.spring) { store.again(goal.id, span: goal.span) } }.mainButton().padding(.top, 6)
+            HStack {
+                if goal.span != nil {
+                    Button("\(Span.name(nil, from: .now))続ける") { withAnimation(.spring) { store.again(goal.id, span: nil) } }
+                }
+                Button("これでおわり") { withAnimation(.spring) { store.close(goal.id) } }
+            }
+            .buttonStyle(.glass)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity).padding(24).glass(30)
+        .transition(.scale(scale: 0.9).combined(with: .opacity))
     }
 
     private func reasonPicker(_ id: Goal.ID, _ key: String) -> some View {
@@ -94,17 +127,61 @@ struct TodayView: View {
         .transition(.scale(scale: 0.9).combined(with: .opacity))
     }
 
-    private func answer(_ goal: Goal, _ done: Bool) {
+    private func isLate(_ goal: Goal, _ day: Date) -> Bool {
+        goal.forgotten().contains(day) || late[goal.id]?.contains(day) == true
+    }
+
+    /// 答え忘れのある日(新しい順)。終わったばかりの目標も、最後の数日は答えられる。
+    private var lateDays: [Date] {
+        (1...3).map { cal.date(byAdding: .day, value: -$0, to: cal.startOfDay(for: .now))! }
+            .filter { day in (store.active + store.toCelebrate).contains { isLate($0, day) } }
+    }
+
+    private func dayTitle(_ name: String, _ day: Date) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(name).font(.system(.headline, design: .rounded, weight: .bold))
+            Text(day, format: .dateTime.month().day().weekday().locale(cal.locale!)).font(.caption).opacity(0.85)
+            Spacer()
+        }
+        .padding(.horizontal, 6).padding(.top, 6)
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder private func lateSection(_ day: Date) -> some View {
+        let ago = daysBetween(day, .now), items = (store.active + store.toCelebrate).filter { isLate($0, day) }
+        let name = ago == 1 ? "きのう" : ago == 2 ? "おととい" : "\(ago)日前"
+        VStack(spacing: 8) {
+            dayTitle(name, day)
+            VStack(spacing: 4) {
+                ForEach(items) { goal in
+                    HStack(spacing: 12) {
+                        Text(goal.emoji).font(.title2)
+                        Text(goal.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                        Spacer(minLength: 0)
+                        AnswerButtons(title: "\(name)、\(goal.title)", log: goal.logs[dayKey(day)], asking: true, size: 44,
+                                      undo: { undo(goal, day) }) { answer(goal, day, $0) }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            .padding(.horizontal, 18).padding(.vertical, 8).glass()
+            if let missed, missed.key == dayKey(day) { reasonPicker(missed.id, missed.key) }
+        }
+        .transition(.opacity)
+    }
+
+    private func answer(_ goal: Goal, _ day: Date, _ done: Bool) {
         withAnimation(.spring(duration: 0.45, bounce: 0.25)) {
-            store.answer(goal.id, done: done)
-            missed = done ? nil : (goal.id, dayKey(.now))
+            if !cal.isDateInToday(day) { late[goal.id, default: []].insert(day) }
+            store.answer(goal.id, done: done, key: dayKey(day))
+            missed = done ? nil : (goal.id, dayKey(day))
         }
         if done { burst = .now; doneTick += 1 }
     }
 
-    private func undo(_ goal: Goal) {
+    private func undo(_ goal: Goal, _ day: Date) {
         withAnimation(.spring(duration: 0.4)) {
-            store.undo(goal.id)
+            store.undo(goal.id, key: dayKey(day))
             if missed?.id == goal.id { missed = nil }
         }
     }
@@ -123,7 +200,9 @@ private struct TodayRow: View {
     private var note: String {
         if goal.start > .now { return "\(goal.start.formatted(.dateTime.month().day().locale(cal.locale!)))から・\(goal.pace.label)" }
         let done = goal.periodDone(on: .now), unit = goal.pace.period == .week ? "今週" : "今月"
-        return done >= goal.pace.times ? "\(unit)は達成" : "\(unit) \(done) / \(goal.pace.times)回"
+        let left = daysBetween(.now, goal.end)
+        let rest = goal.span == nil ? "" : left == 1 ? "・きょうまで" : "・あと\(left)日"
+        return done >= goal.pace.times ? "\(unit)は達成\(rest)" : "\(unit) \(done) / \(goal.pace.times)回\(rest)"
     }
 
     var body: some View {
@@ -134,14 +213,33 @@ private struct TodayRow: View {
                 Text(note).font(.subheadline).monospacedDigit().opacity(0.85).contentTransition(.numericText())
             }
             Spacer(minLength: 0)
+            AnswerButtons(title: goal.title, log: log, asking: asking, undo: undo, answer: answer)
+        }
+        .padding(.horizontal, 18).padding(.vertical, 14).frame(minHeight: 82)
+        .glass()
+        .opacity(log != nil || asking ? 1 : 0.75)
+    }
+}
+
+/// 「できなかった」と「できた」。答えたあとは、押すと取り消せる印になる。
+private struct AnswerButtons: View {
+    let title: String
+    let log: Goal.Log?
+    let asking: Bool
+    var size = 48.0
+    let undo: () -> Void
+    let answer: (Bool) -> Void
+
+    var body: some View {
+        Group {
             if let log {
                 Button(action: undo) {
                     Image(systemName: log.done ? "checkmark.circle.fill" : "minus.circle.fill")
-                        .font(.system(size: 36)).symbolRenderingMode(.palette)
+                        .font(.system(size: size * 0.75)).symbolRenderingMode(.palette)
                         .foregroundStyle(log.done ? Color(red: 0.75, green: 0.12, blue: 0.2) : .white, .white.opacity(log.done ? 1 : 0.3))
-                        .frame(width: 52, height: 52).contentShape(.rect)
+                        .frame(width: size, height: size).contentShape(.rect)
                 }
-                .accessibilityLabel(log.done ? "できた。取り消す" : "できなかった。取り消す")
+                .accessibilityLabel("\(title)、\(log.done ? "できた" : "できなかった")。取り消す")
                 .transition(.scale.combined(with: .opacity))
             } else if asking {
                 HStack(spacing: 8) {
@@ -151,17 +249,14 @@ private struct TodayRow: View {
             }
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 18).padding(.vertical, 14).frame(minHeight: 82)
-        .glass()
-        .opacity(log != nil || asking ? 1 : 0.75)
     }
 
     private func circle(_ icon: String, _ label: String, _ color: Color, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.headline.bold()).frame(width: 48, height: 48)
+            Image(systemName: icon).font(.system(size: size * 0.36, weight: .bold)).frame(width: size, height: size)
                 .background(color, in: .circle).overlay { Circle().strokeBorder(.white.opacity(0.35)) }.contentShape(.circle)
         }
-        .accessibilityLabel("\(goal.title)、\(label)")
+        .accessibilityLabel("\(title)、\(label)")
     }
 }
 

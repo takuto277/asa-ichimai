@@ -8,6 +8,7 @@ struct PlanView: View {
         var title: String
         var pace: Pace
         var time: Int?
+        var span: Span?
     }
 
     private static let ideas: [Draft] = [
@@ -98,6 +99,7 @@ struct PlanView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("\(draft.emoji) \(draft.title)").font(.headline)
                     PacePicker(pace: $draft.pace)
+                    SpanPicker(span: $draft.span, start: start)
                     if notify {
                         TimeField(time: Binding(get: { draft.time ?? store.settings.hour * 60 + store.settings.minute }, set: { draft.time = $0 }))
                     }
@@ -118,7 +120,7 @@ struct PlanView: View {
         Button {
             if pacing { finish() } else { withAnimation(.spring(duration: 0.5)) { pacing = true } }
         } label: {
-            Text(pacing ? "この1年を始める" : "つぎへ（\(picked.count)）").frame(maxWidth: .infinity)
+            Text(pacing ? "これで始める" : "つぎへ（\(picked.count)）").frame(maxWidth: .infinity)
         }
         .mainButton()
         .padding(.horizontal).padding(.bottom, 8)
@@ -137,7 +139,7 @@ struct PlanView: View {
         guard !finishing else { return }
         finishing = true
         let year = Goal.year(startingOn: start)
-        let goals = picked.map { Goal(year: year, title: $0.title, emoji: $0.emoji, segments: [.init(start: start, pace: $0.pace)], time: $0.time) }
+        let goals = picked.map { Goal(year: year, title: $0.title, emoji: $0.emoji, segments: [.init(start: start, pace: $0.pace)], time: $0.time, span: $0.span) }
         Task {
             if notify { store.settings.notify = await Reminder.requestPermission() }
             store.add(goals)
@@ -188,6 +190,31 @@ struct PacePicker: View {
             if on { days.insert(day) } else { days.remove(day) }
             withAnimation(.snappy) { pace = Pace(days: days) }
         })
+    }
+}
+
+/// 目標の期間。最後の日も見せる。
+struct SpanPicker: View {
+    @Binding var span: Span?
+    var start: Date
+    private var year: Int { Goal.year(startingOn: start) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("期間")
+                Spacer()
+                Text("\(cal.date(byAdding: .day, value: -1, to: Span.end(span, from: start, year: year))!.formatted(.dateTime.month().day().locale(cal.locale!)))まで")
+                    .font(.subheadline).monospacedDigit().opacity(0.85)
+            }
+            Picker("期間", selection: $span) {
+                ForEach([Span.days30, .months3, nil], id: \.self) { choice in
+                    // もう過ぎている期間は選べない
+                    if Span.end(choice, from: start, year: year) > .now { Text(Span.name(choice, from: start)).tag(choice) }
+                }
+            }
+            .pickerStyle(.segmented)
+        }
     }
 }
 

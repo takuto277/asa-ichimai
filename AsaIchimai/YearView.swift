@@ -6,11 +6,18 @@ struct YearView: View {
     @State private var showingSettings = false
     @State private var selected: Goal.ID?
 
-    private var year: Int { store.active.map(\.year).min() ?? cal.component(.year, from: .now) }
+    /// 年をまたぐ短い目標があっても、いまの年より前には戻らない。
+    private var year: Int {
+        let now = cal.component(.year, from: .now)
+        return max(store.active.map(\.year).min() ?? now, now)
+    }
 
     private func newYear(_ y: Int) -> Date { cal.date(from: DateComponents(year: y, month: 1, day: 1))! }
-    /// 前の年のうちに始めた目標があれば、その日から描く。
-    private var firstDay: Date { min(newYear(year), store.active.map(\.start).min() ?? newYear(year)) }
+    /// 前の年の12月に始めた目標があれば、その日から描く。
+    private var firstDay: Date {
+        let december = cal.date(from: DateComponents(year: year - 1, month: 12, day: 1))!
+        return min(newYear(year), max(store.active.map(\.start).min() ?? newYear(year), december))
+    }
 
     var body: some View {
         NavigationStack {
@@ -20,6 +27,10 @@ struct YearView: View {
                 ForEach(store.needsReview) { goal in reviewBanner(goal) }
                 ForEach(store.active) { goal in
                     Button { selected = goal.id } label: { GoalRow(goal: goal) }.buttonStyle(.plain)
+                }
+                if !store.finished.isEmpty {
+                    Text("終わった目標").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                    ForEach(store.finished) { GoalRow(goal: $0) }
                 }
                 if !store.active.isEmpty { AdSlot() }
             }
@@ -94,7 +105,7 @@ struct YearView: View {
         let rate = VStack(spacing: 2) {
             Text(store.yearRate, format: .percent.precision(.fractionLength(0)))
                 .font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
-            Text("年間の達成率").font(.caption)
+            Text("達成率").font(.caption)
         }
         return Group {
             if style.hollow { ZStack { art; rate } } else { VStack(spacing: 4) { rate; art } }
@@ -137,6 +148,9 @@ private struct GoalRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(goal.title).font(.headline)
                 Text("\(goal.pace.label)・\(goal.doneCount) / \(goal.yearTarget)回").font(.subheadline).monospacedDigit().opacity(0.85)
+                if let span = goal.span {
+                    Text("\(span.rawValue)・\(goal.lastDay.formatted(.dateTime.month().day().locale(cal.locale!)))まで").font(.caption).monospacedDigit().opacity(0.85)
+                }
             }
             Spacer(minLength: 0)
             Text(goal.health().label).font(.caption.bold())
@@ -157,12 +171,13 @@ extension Goal.Health {
         case .slow: "ゆっくり"
         case .review: "見直しどき"
         case .great: "絶好調"
+        case .finished: "おわり"
         }
     }
     var color: Color {
         switch self {
         case .waiting, .warming: Petals.colors[4]
-        case .good, .great: Petals.colors[1]
+        case .good, .great, .finished: Petals.colors[1]
         case .slow: Petals.colors[2]
         case .review: Petals.colors[3]
         }

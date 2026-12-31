@@ -75,6 +75,7 @@ struct ReviseView: View {
         VStack(alignment: .leading, spacing: 12) {
             Label("自分で決める", systemImage: "slider.horizontal.3").font(.headline)
             PacePicker(pace: Binding(get: { custom ?? goal.pace }, set: { custom = $0 }))
+            SpanPicker(span: Binding(get: { goal.span }, set: { store.setSpan(id, $0) }), start: goal.start)
             if store.settings.notify { timeField(goal) }
             if let custom, custom != goal.pace {
                 Button("このペースにする") { store.revise(id, pace: custom); dismiss() }.fontWeight(.bold).frame(minHeight: 44)

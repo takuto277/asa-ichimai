@@ -60,6 +60,27 @@ struct Pace: Codable, Hashable {
     var limit: Int { period == .week ? 7 : 10 }
 }
 
+/// 目標の期間。選ばなければ(nil)年末まで。
+enum Span: String, Codable, CaseIterable {
+    case days30 = "30日", months3 = "3か月"
+
+    /// start から始めたときの、終わりの翌日。year はその目標を数える年。
+    static func end(_ span: Span?, from start: Date, year: Int) -> Date {
+        switch span {
+        case .days30: cal.date(byAdding: .day, value: 30, to: start)!
+        case .months3: cal.date(byAdding: .month, value: 3, to: start)!
+        case nil: cal.date(from: DateComponents(year: year + 1, month: 1, day: 1))!
+        }
+    }
+
+    /// 元日や12月から始めるなら「1年」、途中からなら「年末まで」。
+    static func name(_ span: Span?, from start: Date) -> String {
+        if let span { return span.rawValue }
+        let c = cal.dateComponents([.month, .day], from: start)
+        return c.month == 12 || (c.month == 1 && c.day == 1) ? "1年" : "年末まで"
+    }
+}
+
 enum Reason: String, Codable, CaseIterable {
     case forgot = "忘れてた", busy = "時間がない", mood = "気が乗らない", sick = "体調・予定"
 }
@@ -67,7 +88,7 @@ enum Reason: String, Codable, CaseIterable {
 struct Goal: Identifiable, Codable {
     struct Segment: Codable { var start: Date; var pace: Pace }
     struct Log: Codable { var done: Bool; var reason: Reason? }
-    enum Health { case waiting, warming, good, slow, review, great }
+    enum Health { case waiting, warming, good, slow, review, great, finished }
 
     var id = UUID()
     var year: Int
@@ -79,10 +100,16 @@ struct Goal: Identifiable, Codable {
     var endedOn: Date?
     /// 通知の時刻(0時からの分)。nil なら設定の「いつもの時刻」。
     var time: Int?
+    var span: Span?
+    /// 期間が終わったあと、結果の画面を閉じたか。
+    var closed: Bool?
 
     var pace: Pace { segments.last!.pace }
     var start: Date { segments.first!.start }
-    var end: Date { endedOn ?? cal.date(from: DateComponents(year: year + 1, month: 1, day: 1))! }
+    var end: Date { endedOn ?? Span.end(span, from: start, year: year) }
+    var lastDay: Date { cal.date(byAdding: .day, value: -1, to: end)! }
+    /// 手放さずに、期間の終わりまで来た。
+    func finished(now: Date = .now) -> Bool { endedOn == nil && end <= now }
     var doneCount: Int { logs.values.filter(\.done).count }
 
     /// date の前日までに、できていてほしい回数。
@@ -113,6 +140,7 @@ struct Goal: Identifiable, Codable {
     }
 
     func health(now: Date = .now) -> Health {
+        if finished(now: now) { return .finished }
         if now < start { return .waiting }
         guard let r = recentRate(now: now) else { return .warming }
         if r >= 1.2, pace.times < pace.limit { return .great }
@@ -140,6 +168,13 @@ struct Goal: Identifiable, Codable {
         guard doneCount(from: interval.start, before: interval.end) < pace.times else { return false }
         if pace.period == .week { return true }
         return cal.component(.weekday, from: day) == 1 || daysBetween(day, interval.end) == 1
+    }
+
+    /// 答え忘れた日(新しい順)。曜日を決めた目標は3日前まで、ほかは昨日だけ。それより前は聞かない。
+    func forgotten(now: Date = .now) -> [Date] {
+        (1...(pace.days == nil ? 1 : 3))
+            .map { cal.date(byAdding: .day, value: -$0, to: cal.startOfDay(for: now))! }
+            .filter { asks(on: $0) }
     }
 
     /// 直近4週間でいちばん多い「できなかった理由」。

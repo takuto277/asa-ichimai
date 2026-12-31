@@ -47,10 +47,17 @@ final class AppStore {
     // MARK: 目標
 
     var active: [Goal] { goals.filter { $0.endedOn == nil && $0.end > .now } }
+    /// 今年のうちに、期間の終わりまで来た目標。
+    var finished: [Goal] {
+        goals.filter { $0.finished() && $0.lastDay >= cal.dateInterval(of: .year, for: .now)!.start }
+    }
+    /// 結果をまだ見ていない目標。年をまたいでも残す。
+    var toCelebrate: [Goal] { goals.filter { $0.finished() && $0.closed != true } }
     var toAsk: [Goal] { active.filter { $0.asks(on: .now) } }
     var needsReview: [Goal] { active.filter { [.review, .great].contains($0.health()) } }
     var yearRate: Double {
-        active.isEmpty ? 0 : active.map(\.yearRate).reduce(0, +) / Double(active.count)
+        let counted = active + finished
+        return counted.isEmpty ? 0 : counted.map(\.yearRate).reduce(0, +) / Double(counted.count)
     }
 
     func add(_ new: [Goal]) { goals += new; goalsChanged() }
@@ -63,8 +70,8 @@ final class AppStore {
         update(id) { $0.logs[key]?.reason = reason }
     }
 
-    /// 今日の回答を取り消す。
-    func undo(_ id: Goal.ID) { update(id) { $0.logs[dayKey(.now)] = nil } }
+    /// 回答を取り消す。
+    func undo(_ id: Goal.ID, key: String = dayKey(.now)) { update(id) { $0.logs[key] = nil } }
 
     func startToday() {
         let today = cal.startOfDay(for: .now)
@@ -79,6 +86,23 @@ final class AppStore {
             goal.segments[0].start = day
             goal.year = Goal.year(startingOn: day)
         }
+    }
+
+    func setSpan(_ id: Goal.ID, _ span: Span?) {
+        update(id) { goal in
+            if Span.end(span, from: goal.start, year: goal.year) > .now { goal.span = span }
+        }
+    }
+
+    func close(_ id: Goal.ID) { update(id) { $0.closed = true } }
+
+    /// 終わった目標を記録として残し、同じ内容で今日から新しく始める。
+    func again(_ id: Goal.ID, span: Span?) {
+        guard let old = goals.first(where: { $0.id == id }), old.closed != true else { return }
+        let today = cal.startOfDay(for: .now)
+        close(id)
+        add([Goal(year: Goal.year(startingOn: today), title: old.title, emoji: old.emoji,
+                  segments: [.init(start: today, pace: old.pace)], time: old.time, span: span)])
     }
 
     /// 今日から新しいペースにする。同じペースを渡すと「このまま様子を見る」になる。
@@ -180,11 +204,18 @@ final class AppStore {
             ("体を動かす", "🏃", Pace(times: 4, period: .week), 0.18),
             ("英語を10分", "🎧", Pace(times: 3, period: .week), 0.62),
         ]
+        // `-finished` を付けると、3つ目は期間が終わった目標になる
+        let ended = ProcessInfo.processInfo.arguments.contains("-finished")
         return specs.enumerated().map { n, s in
             var goal = Goal(year: year + 1, title: s.0, emoji: s.1, segments: [.init(start: start, pace: s.2)])
+            if ended, n == 2 { goal.span = .months3 }
+            // `-forgot` を付けると、1つ目は毎日の目標で3日分、2つ目は昨日の分を答え忘れている
+            let forgot = ProcessInfo.processInfo.arguments.contains("-forgot") ? [3, 1, 0][n] : 0
+            if forgot == 3 { goal.segments[0].pace = Pace(days: Set(1...7)) }
             for d in 0..<120 {
                 let done = noise(d * 7 + n * 131) < s.3
-                let key = dayKey(cal.date(byAdding: .day, value: d, to: start)!)
+                let day = cal.date(byAdding: .day, value: d, to: start)!, key = dayKey(day)
+                guard day < goal.end, d < 120 - forgot else { continue }
                 goal.logs[key] = .init(done: done, reason: done || n != 1 ? nil : .busy)
             }
             return goal
