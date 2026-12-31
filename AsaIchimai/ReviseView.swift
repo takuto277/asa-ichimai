@@ -171,6 +171,16 @@ struct SettingsView: View {
                     Text(denied ? "iPhoneの設定アプリで、このアプリの通知を許可してください。"
                                 : "通知を長押しすると、アプリを開かずに答えられます。時刻は目標ごとにも決められます。「1年」で目標を開いてください。")
                 }
+                #if DEBUG
+                Section("開発用") {
+                    if store.sample == nil {
+                        Button("見本モードで試す", systemImage: "slider.horizontal.3") { store.sample = Sample(); dismiss() }
+                    } else {
+                        Button("見本モードをやめる", systemImage: "xmark") { store.sample = nil; dismiss() }
+                    }
+                    Text("調子や光の数を動かして、画面の変わり方を見られます。本当の記録・設定・通知は変わりません。").font(.footnote).foregroundStyle(.secondary)
+                }
+                #endif
             }
             .tint(.coral)
             .navigationTitle("設定")

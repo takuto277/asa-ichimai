@@ -20,6 +20,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         guard ["DONE", "MISSED"].contains(action),
               let id = (info["goal"] as? String).flatMap(UUID.init(uuidString:)),
               let day = info["day"] as? String else { return }
-        await MainActor.run { AppStore.shared.answer(id, done: action == "DONE", key: day) }
+        await MainActor.run {
+            #if DEBUG
+            // 見本モードのままだと、本当の目標に答えられない
+            AppStore.shared.sample = nil
+            #endif
+            AppStore.shared.answer(id, done: action == "DONE", key: day)
+        }
     }
 }

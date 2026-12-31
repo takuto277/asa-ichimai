@@ -32,5 +32,8 @@ private struct RootView: View {
             Tab("きょう", systemImage: "sun.horizon.fill", value: 0) { TodayView() }
             Tab("1年", systemImage: "circle.hexagongrid.fill", value: 1) { YearView() }
         }
+        #if DEBUG
+        .overlay(alignment: .bottom) { SamplePanel() }
+        #endif
     }
 }

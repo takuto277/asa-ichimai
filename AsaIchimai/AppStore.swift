@@ -27,7 +27,24 @@ final class AppStore {
     private(set) var goals: [Goal] = []
     private(set) var cards: [String: CardEntry] = [:]
     var settings = Settings() { didSet { save("settings.v1", settings) } }
-    private let demo: Bool
+    /// 見本を見せているあいだは true。何も保存せず、通知の予約も変えない。
+    private var demo: Bool
+    #if DEBUG
+    /// 見本モード。設定の「開発用」から入る。nil に戻すと、本当の記録を読み直す。
+    var sample: Sample? {
+        didSet {
+            if let sample {
+                demo = true
+                goals = sample.goals
+                // 写真には「いまの調子」が出ないので、年輪から始める
+                if oldValue == nil, settings.light == .photo { settings.light = .rings }
+            } else if oldValue != nil {
+                load()
+                demo = false
+            }
+        }
+    }
+    #endif
     /// 「写真」の光。選んでいなければ nil。
     private(set) var photo: PhotoLight?
     /// シートが開いている間は true。裏の景色の動きを止めて軽くする。
@@ -61,9 +78,14 @@ final class AppStore {
             return
         }
         Shared.migrate()
+        load()
+    }
+
+    private func load() {
         photo = PhotoLight.load()
         cards = Shared.load("entries.v1") ?? [:]
-        settings = Shared.load("settings.v1") ?? Settings()
+        // 読めなかったときに、はじめの設定で上書きしない
+        if let saved: Settings = Shared.load("settings.v1") { settings = saved } else if demo { settings = Settings() }
         if let saved: [Goal] = Shared.load("goals.v2") {
             goals = saved
         } else {
@@ -79,6 +101,7 @@ final class AppStore {
     }
 
     func reschedule() {
+        guard !demo else { return }
         Reminder.reschedule(goals, .init(notify: settings.notify, hour: settings.hour, minute: settings.minute))
     }
 
@@ -110,6 +133,7 @@ final class AppStore {
         if demo, let n = UserDefaults.standard.string(forKey: "lights").flatMap(Int.init) {
             growth.lights = n + goals.filter { $0.logs[dayKey(.now)]?.done == true }.count
         }
+        if let n = sample?.lights { growth.lights = n + goals.filter { $0.logs[dayKey(.now)]?.done == true }.count }
         #endif
         return growth
     }
