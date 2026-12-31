@@ -1,13 +1,22 @@
 import Foundation
 
-/// いっしょに続けるキャラ。達成率で4段階に育つ。
+/// いっしょに続けるキャラ。達成率で8段階に育つ。
 enum Buddy: String, Codable, CaseIterable {
     case daruma = "だるま", light = "灯りの子", owl = "ふくろう"
 
-    /// 0: 目標を決める前、1: 決めたあと、2: 半分をこえた、3: 100%。
+    /// 次の段階に育つ達成率(%)。1年の目標でも早く変わるように、はじめほど細かい。
+    static let steps = [5, 15, 30, 50, 75, 100]
+    static let last = steps.count + 1
+
+    /// 0: 目標を決める前、1: 決めたあと、2〜7: steps をこえるごとに1つ進む。
     static func stage(_ rate: Double?) -> Int {
         guard let rate else { return 0 }
-        return rate >= 0.999 ? 3 : rate >= 0.5 ? 2 : 1
+        return 1 + steps.filter { rate * 100 >= Double($0) - 0.0001 }.count
+    }
+
+    /// 次に育つ達成率(%)。目標を決める前と、育ちきったあとは nil。
+    static func next(_ rate: Double?) -> Int? {
+        rate.flatMap { rate in steps.first { rate * 100 < Double($0) - 0.0001 } }
     }
 
     func image(_ stage: Int) -> String {

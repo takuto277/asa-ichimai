@@ -140,11 +140,18 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.plain)
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            ForEach(0..<4) { Image(store.buddy.image($0)).resizable().scaledToFit().frame(maxWidth: .infinity).frame(height: 52) }
+                        let now = Buddy.stage(store.buddyRate)
+                        LazyVGrid(columns: Array(repeating: GridItem(), count: 4), spacing: 10) {
+                            ForEach(0...Buddy.last, id: \.self) { stage in
+                                VStack(spacing: 2) {
+                                    Image(store.buddy.image(stage)).resizable().scaledToFit().frame(height: 56).opacity(stage <= now ? 1 : 0.45)
+                                    Text(stage == 0 ? "はじめ" : stage == 1 ? "決意" : "\(Buddy.steps[stage - 2])%")
+                                        .font(.caption2.weight(stage == now ? .bold : .regular)).foregroundStyle(stage == now ? Color.coral : .secondary)
+                                }
+                            }
                         }
                         .accessibilityHidden(true)
-                        Text(store.buddy.growth).font(.footnote).foregroundStyle(.secondary)
+                        Text(store.buddy.growth + (Buddy.next(store.buddyRate).map { "つぎは達成率\($0)%で育ちます。" } ?? "")).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 Section {

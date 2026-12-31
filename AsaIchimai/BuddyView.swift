@@ -13,7 +13,7 @@ struct BuddyView: View {
 
     var body: some View {
         let buddy = kind ?? store.buddy, stage = Buddy.stage(rate)
-        let glow = stage == 0 ? 0 : happy || stage == 3 ? 0.85 : 0.15 + 0.4 * (rate ?? 0)
+        let glow = stage == 0 ? 0 : happy || stage == Buddy.last ? 0.85 : 0.15 + 0.4 * (rate ?? 0)
         TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { timeline in
             let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
             let sway = sway(buddy, t)
