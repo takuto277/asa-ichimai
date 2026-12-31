@@ -69,6 +69,15 @@ final class AppStore {
             // 画面確認用: `-guide 1` で、はじめて開いたときの案内から始める
             guiding = UserDefaults.standard.integer(forKey: "guide") > 0
             goals = guiding ? [] : Self.demoGoals()
+            #if DEBUG
+            // 動画の撮影用: `-days 350` で、その日数だけ続けた見本にする
+            let days = UserDefaults.standard.double(forKey: "days")
+            if days > 0 {
+                goals = Sample(days: days).goals
+                // 12月に撮っても、今年の1年として見せる
+                for i in goals.indices { goals[i].year = cal.component(.year, from: goals[i].start) }
+            }
+            #endif
             // 画面確認用: `-light 木 -tint 金`
             settings.light = UserDefaults.standard.string(forKey: "light").flatMap(LightStyle.init)
             settings.lightColor = UserDefaults.standard.string(forKey: "tint").flatMap(LightColor.init)
