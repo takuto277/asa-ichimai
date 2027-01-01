@@ -1,8 +1,14 @@
-# main に上げたら、App Store Connect に届くまで
+# master に上げたら、App Store Connect に届くまで
 
-`.github/workflows/app-store.yml` が動く。
+`main` は開発用、`master` は TestFlight へ送る用。`master` に上げるたびに `.github/workflows/app-store.yml` が動く。`main` に入れただけでは送られない。
 
-1. `main` に、アプリのファイルの変更が上がる(文書だけの変更では動かない)
+送るときは、`main` の内容をそのまま `master` に上げる。
+
+```bash
+git fetch origin && git push origin origin/main:master
+```
+
+1. `master` に変更が上がる(文書だけの変更でも動く)
 2. GitHub の Mac(Xcode 27)で、配布用にビルドする
 3. App Store 用に署名して、App Store Connect へ送る
 4. 十数分ほどで TestFlight に出る
@@ -12,6 +18,8 @@
 鍵がそろうまでは2までで止まり、ビルドが通るかの確認だけをする。失敗にはならない。
 
 ## はじめに1回だけ用意するもの
+
+無料のアプリでも、App Store Connect の「契約」で有料アプリ契約の最新版に同意していないと、1 でアプリを作れない。4 は、先に「アクセス権をリクエスト」が要る。
 
 署名は **p12(証明書と秘密鍵)とプロファイル**、送るときの本人確認だけ **p8** を使う。
 
@@ -39,7 +47,7 @@ base64 -i ファイルの場所 | pbcopy
 
 鍵のファイルも中身も、リポジトリやチャットには置かない。
 
-そろったら、Actions の「App Store Connect」を開き、「Run workflow」で1回試す。
+そろったら、Actions の「App Store Connect」を開き、「Run workflow」でブランチに `master` を選び、1回試す。
 
 ## 1年ごとの更新
 
@@ -52,6 +60,6 @@ base64 -i ファイルの場所 | pbcopy
 
 ## 決めたこと
 
-- 鍵を使うのは `main` に上げたときと、手で動かしたときだけ。ほかの人のプルリクエストでは動かない
+- 鍵を使うのは `master` に上げたときと、`master` を選んで手で動かしたときだけ。ほかの人のプルリクエストでは動かない
 - 署名は p12 とプロファイルで行う。p8 で自動署名もできるが、証明書を作れる強い権限(Admin)が要るので、送るだけの権限にとどめる
 - 署名は送るときに1回だけ

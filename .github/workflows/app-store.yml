@@ -1,17 +1,10 @@
-# main に上げると、配布用にビルドして App Store Connect(TestFlight)へ送る。
+# master に上げるたびに、配布用にビルドして App Store Connect(TestFlight)へ送る。
 # 鍵の用意は docs/ci.md。鍵がそろうまでは、ビルドの確認だけをする。
 name: App Store Connect
 
 on:
   push:
-    branches: [main]
-    paths:
-      - "AsaIchimai/**"
-      - "AsaIchimaiWidget/**"
-      - "Shared/**"
-      - "Config/**"
-      - "AsaIchimai.xcodeproj/**"
-      - ".github/workflows/app-store.yml"
+    branches: [master]
   workflow_dispatch:
 
 permissions:
@@ -23,6 +16,8 @@ concurrency:
 
 jobs:
   ship:
+    # 手で動かすときも、master 以外からは送らない
+    if: github.ref == 'refs/heads/master'
     runs-on: xcode-27
     timeout-minutes: 30
     env:
